@@ -703,6 +703,8 @@ btnCerrarAyuda.addEventListener('click', () => overlayAyuda.classList.add('ocult
 
 // ===== Configuración del número secreto (con auto‑listo para máquina) =====
 document.getElementById('btn-confirmar-secreto').addEventListener('click', async () => {
+  if (!datosSala) return mostrarError('error-secreto', 'Esperá a que se conecte la sala.');
+  if (!esPartidaLocal() && (datosSala.modo === 'legendario' || datosSala.estado !== 'configurando' && datosSala.estado !== 'esperando')) return;
   const digitos = obtenerDigitosDeInputs('secreto-inputs');
   const error = validarDigitosUnicos(digitos);
   if (error) return mostrarError('error-secreto', error);
@@ -732,6 +734,7 @@ document.getElementById('btn-confirmar-secreto').addEventListener('click', async
 
 // ===== Botón "Listo" (solo para partidas humanas) =====
 document.getElementById('btn-listo').addEventListener('click', async () => {
+  if (!datosSala || !['esperando', 'configurando'].includes(datosSala.estado)) return;
   if (esPartidaLocal()) {
     datosSala[miRol].listo = true;
     if (datosSala.jugador_1.listo && datosSala.jugador_2.listo) {
@@ -757,6 +760,7 @@ document.getElementById('btn-listo').addEventListener('click', async () => {
 
 // ===== Abandonar =====
 async function abandonarPartidaActual() {
+  if (!datosSala) { resetearApp(); return; }
   if (esPartidaLocal()) {
     LS.removeItem(LOCAL_MACHINE_KEY);
     LS.removeItem(ENTRENAMIENTO_KEY);
@@ -1025,7 +1029,11 @@ function manejarCambioEstado() {
     else espera.textContent = '¡Oponente conectado! Configurá tu número.';
 
     const miData = datosSala[miRol];
-    if (miData && miData.secreto) {
+    if (esModoLegendario()) {
+      document.getElementById('btn-confirmar-secreto').disabled = true;
+      document.getElementById('btn-confirmar-secreto').textContent = 'Esperando oponente…';
+      document.getElementById('seccion-listo').classList.add('oculto');
+    } else if (miData && miData.secreto) {
       document.getElementById('btn-confirmar-secreto').disabled = true;
       document.getElementById('btn-confirmar-secreto').textContent = '✅ Número guardado';
       if (!esModoMaquina() && !esModoLegendario()) {
