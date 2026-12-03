@@ -1,0 +1,120 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "partidas_v2": {
+      "$codigo": {
+        ".read": "auth != null && (data.child('jugador_1/id').val() === auth.uid || data.child('jugador_2/id').val() === auth.uid)",
+        ".write": "auth != null && $codigo.matches(/^[A-HJ-NP-Z2-9]{6}$/) && ((!data.exists() && newData.exists() && newData.child('creadorId').val() === auth.uid && newData.child('jugador_1/id').val() === auth.uid && !newData.child('jugador_2/id').exists() && newData.child('estado').val() === 'esperando') || (data.exists() && ((!newData.exists() && data.child('jugador_1/id').val() === auth.uid) || (newData.exists() && (data.child('jugador_1/id').val() === auth.uid || data.child('jugador_2/id').val() === auth.uid) && newData.child('jugador_1/id').val() === data.child('jugador_1/id').val() && newData.child('creadorId').val() === data.child('creadorId').val() && (newData.child('jugador_2/id').val() === data.child('jugador_2/id').val() || (data.child('jugador_2/id').val() === auth.uid && !newData.child('jugador_2/id').exists() && newData.child('estado').val() === 'esperando'))))))",
+        ".validate": "newData.hasChildren(['creadorId','estado','turno','ronda','jugador_1','jugador_2']) && newData.child('jugador_1/id').val() === newData.child('creadorId').val() && (!newData.child('jugador_2/id').exists() || newData.child('jugador_2/id').val() !== newData.child('jugador_1/id').val())",
+        "creadorId": {
+          ".validate": "newData.isString() && newData.val().length <= 128"
+        },
+        "estado": {
+          ".validate": "newData.isString() && newData.val().matches(/^(esperando|configurando|jugando|ultima_chance|terminado)$/)"
+        },
+        "turno": {
+          ".validate": "newData.val() === 'jugador_1' || newData.val() === 'jugador_2'"
+        },
+        "ronda": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000"
+        },
+        "ganador": {
+          ".validate": "newData.val() === 'jugador_1' || newData.val() === 'jugador_2' || newData.val() === 'empate'"
+        },
+        "modo": {
+          ".validate": "newData.val() === 'legendario'"
+        },
+        "secretoComun": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+        },
+        "jugador_1": {
+          ".validate": "newData.hasChildren(['nombre','conectado','listo']) && (newData.child('id').exists() || (newData.child('nombre').val() === '' && newData.child('conectado').val() === false && newData.child('listo').val() === false && !newData.child('secreto').exists() && !newData.child('intentos').exists()))",
+          "id": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "nombre": {
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          },
+          "conectado": {
+            ".validate": "newData.isBoolean()"
+          },
+          "listo": {
+            ".validate": "newData.isBoolean()"
+          },
+          "secreto": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+          },
+          "intentos": {
+            "$i": {
+              ".validate": "newData.hasChildren(['numero','buenos','regulares'])",
+              "numero": {
+                ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+              },
+              "buenos": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4"
+              },
+              "regulares": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "jugador_2": {
+          ".validate": "newData.hasChildren(['nombre','conectado','listo']) && (newData.child('id').exists() || (newData.child('nombre').val() === '' && newData.child('conectado').val() === false && newData.child('listo').val() === false && !newData.child('secreto').exists() && !newData.child('intentos').exists()))",
+          "id": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "nombre": {
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          },
+          "conectado": {
+            ".validate": "newData.isBoolean()"
+          },
+          "listo": {
+            ".validate": "newData.isBoolean()"
+          },
+          "secreto": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+          },
+          "intentos": {
+            "$i": {
+              ".validate": "newData.hasChildren(['numero','buenos','regulares'])",
+              "numero": {
+                ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+              },
+              "buenos": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4"
+              },
+              "regulares": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          },
+          ".write": "auth != null && $codigo.matches(/^[A-HJ-NP-Z2-9]{6}$/) && data.parent().exists() && data.parent().child('estado').val() === 'esperando' && !data.child('id').exists() && data.parent().child('jugador_1/id').val() !== auth.uid && newData.child('id').val() === auth.uid && newData.child('conectado').val() === true && newData.child('listo').val() === false && !newData.child('secreto').exists() && !newData.child('intentos').exists()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "partidas": {
+      "$salaId": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}

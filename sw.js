@@ -1,4 +1,4 @@
-const CACHE_NAME = 'numeritos-v4.1.0-local';
+const CACHE_NAME = 'numeritos-v4.2.0-auth';
 const ASSETS = [
   './index.html',
   './styles.css',
@@ -29,6 +29,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       return cached || fetch(event.request).then((response) => {
