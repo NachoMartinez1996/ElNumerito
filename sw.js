@@ -1,5 +1,5 @@
-const CACHE_NAME = 'numeritos-v4.5.0';
-const ASSETS = ['./index.html','./styles.css?v=4.5.0','./app.js?v=4.5.0','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
+const CACHE_NAME = 'numeritos-v4.5.1';
+const ASSETS = ['./index.html','./styles.css?v=4.5.1','./app.js?v=4.5.1','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);

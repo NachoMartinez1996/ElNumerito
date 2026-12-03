@@ -645,6 +645,78 @@ function analizarPistasEntrenamiento(intentos) {
   }
   return { candidatos, presentes, descartados, posiciones };
 }
+function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones) {
+  const explicaciones = [];
+  const sinExplicar = new Set(descartados), porConfirmar = new Set(presentes);
+  const vistos = new Set(), frecuencia = new Map();
+  let total = 0, coberturaExplicada = false;
+  for (const [i, intento] of intentos.entries()) {
+    const aciertos = intento.buenos + intento.regulares;
+    const digitos = [...new Set(intento.numero)];
+    if (aciertos === 0) {
+      const nuevos = digitos.filter(d => sinExplicar.has(d));
+      if (nuevos.length) {
+        explicaciones.push(`En el intento ${i+1} (${intento.numero}) no hubo buenos ni regulares. Por eso ${nuevos.join(', ')} no pueden estar en el número.`);
+        nuevos.forEach(d => sinExplicar.delete(d));
+      }
+    }
+    if (aciertos === 4) {
+      const nuevos = digitos.filter(d => porConfirmar.has(d));
+      if (nuevos.length) {
+        explicaciones.push(`En el intento ${i+1} (${intento.numero}) acertaste los cuatro dígitos, aunque no necesariamente sus posiciones. Por eso están ${nuevos.join(', ')}.`);
+        nuevos.forEach(d => porConfirmar.delete(d));
+      }
+      const otros = [...sinExplicar].filter(d => !digitos.includes(d));
+      if (otros.length) {
+        explicaciones.push(`Como esos cuatro dígitos llenan el número secreto, ${otros.join(', ')} quedan afuera.`);
+        otros.forEach(d => sinExplicar.delete(d));
+      }
+    }
+    total += aciertos;
+    for (const d of digitos) {
+      vistos.add(d);
+      frecuencia.set(d, (frecuencia.get(d) || 0)+1);
+    }
+    if (!coberturaExplicada && vistos.size === 10 && total === 4) {
+      const repetidos = [...sinExplicar].filter(d => frecuencia.get(d)>1);
+      if (repetidos.length) {
+        explicaciones.push(`Hasta el intento ${i+1} probaste los diez dígitos y sumaste solo cuatro aciertos (buenos + regulares: ${intentos.slice(0,i+1).map(t=>t.buenos+t.regulares).join(' + ')} = 4). Repetiste ${repetidos.join(', ')}. Si alguno estuviera en el número, lo habrías contado más de una vez: habrías encontrado menos de cuatro dígitos distintos. Pero ya probaste todos. Por eso quedan descartados.`);
+        repetidos.forEach(d => sinExplicar.delete(d));
+      }
+      coberturaExplicada = true;
+    }
+  }
+  // Para deducciones sin una regla sencilla, mostrar el intento que eliminó
+  // las últimas alternativas, sin revelar ninguna combinación candidata.
+  const pendientes = [
+    ...[...sinExplicar].map(d => ({texto:`Descartar el ${d}`, alternativa:n=>n.includes(d)})),
+    ...[...porConfirmar].map(d => ({texto:`Confirmar el ${d}`, alternativa:n=>!n.includes(d)})),
+    ...posiciones.map(p=>({texto:`Confirmar el ${p.digito} en la posición ${p.posicion}`, alternativa:n=>n[p.posicion-1]!==p.digito}))
+  ];
+  let anteriores = pendientes.length ? obtenerNumerosPosibles() : [];
+  for (const [i,intento] of intentos.entries()) {
+    if (!pendientes.length) break;
+    const siguientes = anteriores.filter(n=>{
+      const r=calcularBuenosRegulares(n,intento.numero);
+      return r.buenos===intento.buenos && r.regulares===intento.regulares;
+    });
+    const resueltos = pendientes.filter(p=>!siguientes.some(p.alternativa));
+    if (resueltos.length) {
+      const grupos = new Map();
+      for (const p of resueltos) {
+        const cantidad = anteriores.filter(p.alternativa).length;
+        if (!grupos.has(cantidad)) grupos.set(cantidad,[]);
+        grupos.get(cantidad).push(p.texto);
+        pendientes.splice(pendientes.indexOf(p),1);
+      }
+      for (const [cantidad, textos] of grupos) {
+        explicaciones.push(`${textos.join('; ')}: antes del intento ${i+1} (${intento.numero}) ${cantidad===1?'quedaba 1 alternativa que lo contradecía':`quedaban ${cantidad} alternativas que contradecían cada deducción`}. Ninguna daba ${intento.buenos} B y ${intento.regulares} R. Por eso ya es seguro.`);
+      }
+    }
+    anteriores = siguientes;
+  }
+  return explicaciones;
+}
 function muestraEquidistante(lista, max) {
   if (lista.length <= max) return lista;
   return Array.from({length:max}, (_,i) => lista[Math.floor(i * (lista.length-1)/(max-1))]);
@@ -728,7 +800,8 @@ function mostrarPistaEntrenamiento(tipo) {
     const ultimo = intentos[intentos.length-1];
     deducciones.push('El intento '+ultimo.numero+' comparte exactamente '+(ultimo.buenos+ultimo.regulares)+' dígitos con el secreto; '+ultimo.buenos+' están en su posición y '+ultimo.regulares+' en otra. Probá cambiar algunas posiciones o explorar otros dígitos para distinguir posibilidades.');
   }
-  salida.textContent = deducciones.join(' ');
+  const razones = explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones);
+  salida.textContent = [deducciones.join(' '), ...razones].join('\n\n');
 }
 document.getElementById('btn-pista-logica').addEventListener('click',()=>mostrarPistaEntrenamiento('pista'));
 document.getElementById('btn-analizar-candidatos').addEventListener('click',()=>mostrarPistaEntrenamiento('analisis'));

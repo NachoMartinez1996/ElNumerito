@@ -137,6 +137,7 @@ test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', asyn
   await page.locator('#entrenador-logico summary').click();
   await page.locator('#btn-pista-logica').click();
   await expect(page.locator('#texto-pista-logica')).toContainText('No aparecen: 0, 1, 3, 5.');
+  await expect(page.locator('#texto-pista-logica')).toContainText('no hubo buenos ni regulares');
   await page.locator('#btn-analizar-candidatos').click();
   await expect(page.locator('#texto-pista-logica')).toContainText('360 combinaciones');
   await page.locator('#btn-sugerir-intento').click();
@@ -146,6 +147,35 @@ test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', asyn
   const numero = await page.locator('#intento-inputs input').evaluateAll(els=>els.map(el=>(el as HTMLInputElement).value).join(''));
   expect(numero).toMatch(/^\d{4}$/);
   expect(new Set(numero).size).toBe(4);
+  await expect(page.locator('#resultado-secretos')).toHaveText('');
+});
+
+test('Entrenador explica por qué los dígitos repetidos no pueden estar', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[
+        {numero:'0123',buenos:0,regulares:1},
+        {numero:'4567',buenos:1,regulares:1},
+        {numero:'8917',buenos:1,regulares:0}
+      ]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'8542',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#entrenador-logico')).toBeVisible();
+  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#btn-pista-logica').click();
+  const pista=page.locator('#texto-pista-logica');
+  await expect(pista).toContainText('No aparecen: 1, 7.');
+  await expect(pista).toContainText('probaste los diez dígitos');
+  await expect(pista).toContainText('1 + 2 + 1 = 4');
+  await expect(pista).toContainText('menos de cuatro dígitos distintos');
+  await expect(pista).not.toContainText('8542');
   await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
 
