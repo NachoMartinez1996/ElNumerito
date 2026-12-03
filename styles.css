@@ -312,3 +312,6 @@ select option { background: #14142b; color: #fff; }
 /* La reconexión no modifica la pantalla de juego ni ocupa una tarjeta. */
 [hidden] { display: none !important; }
 #estado-conexion-sala { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: calc(100% - 24px); width: max-content; padding: 6px 12px; border-radius: 12px; background: #222538; color: #ffcf80; font-size: .75rem; text-align: center; pointer-events: none; }
+
+#aviso-actualizacion { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); z-index:60; display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:8px; width:max-content; max-width:calc(100% - 24px); padding:10px 14px; background:#222538; border:1px solid #3c516a; border-radius:14px; color:#eee; font-size:.8rem; box-shadow:0 6px 20px #0005; }
+#aviso-actualizacion .btn-mini { min-height:32px; }

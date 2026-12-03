@@ -14,10 +14,14 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.2.2" />
+  <link rel="stylesheet" href="styles.css?v=4.2.3" />
   <title>Numeritos</title>
 </head>
 <body>
+  <aside id="aviso-actualizacion" aria-label="Actualización disponible" hidden>
+    <span>Hay una actualización disponible.</span>
+    <div><button id="btn-actualizar-app" class="btn-mini" type="button">Actualizar</button> <button id="btn-posponer-actualizacion" class="btn-mini" type="button">Más tarde</button></div>
+  </aside>
   <p id="estado-conexion-sala" role="status" aria-live="polite" hidden></p>
   <p id="aviso-guardado-local" role="alert" hidden style="padding: 0.75rem; text-align: center;"></p>
   <!-- Pantalla de Lobby -->
@@ -186,7 +190,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.2.2"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.2.2</p>
+  <script type="module" src="app.js?v=4.2.3"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.2.3</p>
 </body>
 </html>

@@ -1,11 +1,14 @@
-const CACHE_NAME = 'numeritos-v4.2.2';
-const ASSETS = ['./index.html','./styles.css?v=4.2.2','./app.js?v=4.2.2','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
+const CACHE_NAME = 'numeritos-v4.2.3';
+const ASSETS = ['./index.html','./styles.css?v=4.2.3','./app.js?v=4.2.3','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})));
-    await self.skipWaiting();
+    // La nueva versión queda en espera hasta que el jugador decida actualizar.
   })());
+});
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
@@ -20,11 +23,10 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     if (req.mode === 'navigate') {
-      try {
-        const response = await fetch(req, {cache:'no-cache'});
-        if (response.ok) return response;
-      } catch {}
-      return (await cache.match('./index.html')) || Response.error();
+      // Mantener HTML, JS y CSS de la misma versión hasta activar el nuevo worker.
+      const shell = await cache.match('./index.html');
+      if (shell) return shell;
+      try { return await fetch(req); } catch { return Response.error(); }
     }
     const cached = await cache.match(req);
     if (cached) return cached;

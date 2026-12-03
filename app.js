@@ -377,6 +377,77 @@ function actualizarAvisoOffline(estado = {}) {
   avisoOffline.classList.add('pendiente');
 }
 
+// Una versión nueva se instala en segundo plano y espera la decisión del jugador.
+function gestionarActualizaciones(registro) {
+  const aviso = document.getElementById('aviso-actualizacion');
+  const boton = document.getElementById('btn-actualizar-app');
+  const cerrar = document.getElementById('btn-posponer-actualizacion');
+  let workerPospuesto = null;
+  let aplicando = false;
+  let ultimaConsulta = 0;
+  function mostrar() {
+    const waiting = registro.waiting;
+    if (!waiting || !navigator.serviceWorker.controller || waiting === workerPospuesto) return;
+    aviso.hidden = false;
+    boton.disabled = !navigator.onLine || aplicando;
+  }
+  function vigilar(worker) {
+    if (!worker) return;
+    worker.addEventListener('statechange', mostrar);
+    mostrar();
+  }
+  function comprobar() {
+    mostrar();
+    if (!navigator.onLine || Date.now() - ultimaConsulta < 15000) return;
+    ultimaConsulta = Date.now();
+    void registro.update().then(mostrar).catch(() => {});
+  }
+  registro.addEventListener('updatefound', () => vigilar(registro.installing));
+  vigilar(registro.installing);
+  window.addEventListener('online', comprobar);
+  window.addEventListener('offline', () => { boton.disabled = true; });
+  window.addEventListener('focus', comprobar);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) comprobar(); });
+  setInterval(() => { if (!document.hidden) comprobar(); }, 60000);
+  cerrar.addEventListener('click', () => { workerPospuesto = registro.waiting; aviso.hidden = true; });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (aplicando) location.reload();
+    else comprobar();
+  });
+  boton.addEventListener('click', async () => {
+    const waiting = registro.waiting;
+    if (!waiting || !navigator.onLine || aplicando) return;
+    if (miSala && !confirm('La aplicación se recargará para actualizarse. ¿Actualizar ahora? Podés hacerlo al terminar la partida.')) return;
+    aplicando = true;
+    boton.disabled = true;
+    boton.textContent = 'Actualizando…';
+    // No recargar antes de completar la cola de persistencia offline.
+    await colaGuardado;
+    if (!navigator.onLine) {
+      aplicando = false;
+      boton.textContent = 'Actualizar';
+      return;
+    }
+    if (registro.waiting !== waiting) {
+      // Otro cliente pudo activar la actualización durante el guardado.
+      aplicando = false;
+      boton.textContent = 'Actualizar';
+      aviso.hidden = true;
+      return;
+    }
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    setTimeout(() => {
+      if (!aplicando) return;
+      aplicando = false;
+      boton.disabled = !navigator.onLine;
+      boton.textContent = 'Actualizar';
+      mostrar();
+    }, 15000);
+  });
+  mostrar();
+  comprobar();
+}
+
 async function prepararJuegoOffline() {
   actualizarAvisoOffline();
   window.addEventListener('online', () => actualizarAvisoOffline());
@@ -396,7 +467,7 @@ async function prepararJuegoOffline() {
     }
 
     const registro = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
-    if (navigator.onLine) void registro.update().catch(() => {});
+    gestionarActualizaciones(registro);
     await navigator.serviceWorker.ready;
     LS.setItem('offlineListo', '1');
     actualizarAvisoOffline({ listo: true });
