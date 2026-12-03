@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.3';
+import { elegirMinimax } from './minimax.mjs?v=4.8.4';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
