@@ -1,3 +1,4 @@
+import { elegirMinimax } from './minimax.mjs?v=4.6.0';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -227,6 +228,9 @@ function esModoMaquina(sala = datosSala) {
 function esModoEntrenamiento(sala = datosSala) {
   return sala?.modo === 'entrenamiento';
 }
+function esDesafioSiete(sala = datosSala) {
+  return esModoEntrenamiento(sala) && sala.desafioSiete === true;
+}
 function esModoLegendario(sala = datosSala) {
   return sala?.modo === 'legendario';
 }
@@ -386,14 +390,18 @@ function gestionarActualizaciones(registro) {
   const aviso = document.getElementById('aviso-actualizacion');
   const boton = document.getElementById('btn-actualizar-app');
   const cerrar = document.getElementById('btn-posponer-actualizacion');
+  const pendiente = document.getElementById('btn-actualizacion-pendiente');
   let workerPospuesto = null;
   let aplicando = false;
   let ultimaConsulta = 0;
   function mostrar() {
     const waiting = registro.waiting;
-    if (!waiting || !navigator.serviceWorker.controller || waiting === workerPospuesto) return;
-    aviso.hidden = false;
+    const disponible = Boolean(waiting && navigator.serviceWorker.controller);
+    const pospuesto = disponible && waiting === workerPospuesto && !aplicando;
+    aviso.hidden = !disponible || pospuesto;
+    pendiente.hidden = !pospuesto;
     boton.disabled = !navigator.onLine || aplicando;
+    if (!disponible) workerPospuesto = null;
   }
   function vigilar(worker) {
     if (!worker) return;
@@ -413,7 +421,17 @@ function gestionarActualizaciones(registro) {
   window.addEventListener('focus', comprobar);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) comprobar(); });
   setInterval(() => { if (!document.hidden) comprobar(); }, 60000);
-  cerrar.addEventListener('click', () => { workerPospuesto = registro.waiting; aviso.hidden = true; });
+  cerrar.addEventListener('click', () => {
+    if (aplicando) return;
+    workerPospuesto = registro.waiting;
+    mostrar();
+    if (!pendiente.hidden) pendiente.focus();
+  });
+  pendiente.addEventListener('click', () => {
+    workerPospuesto = null;
+    mostrar();
+    if (!aviso.hidden) (boton.disabled ? cerrar : boton).focus();
+  });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (aplicando) location.reload();
     else comprobar();
@@ -425,18 +443,22 @@ function gestionarActualizaciones(registro) {
     aplicando = true;
     boton.disabled = true;
     boton.textContent = 'Actualizando…';
+    cerrar.disabled = true;
     // No recargar antes de completar la cola de persistencia offline.
     await colaGuardado;
     if (!navigator.onLine) {
       aplicando = false;
       boton.textContent = 'Actualizar';
+      cerrar.disabled = false;
+      mostrar();
       return;
     }
     if (registro.waiting !== waiting) {
       // Otro cliente pudo activar la actualización durante el guardado.
       aplicando = false;
       boton.textContent = 'Actualizar';
-      aviso.hidden = true;
+      cerrar.disabled = false;
+      mostrar();
       return;
     }
     waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -445,6 +467,7 @@ function gestionarActualizaciones(registro) {
       aplicando = false;
       boton.disabled = !navigator.onLine;
       boton.textContent = 'Actualizar';
+      cerrar.disabled = false;
       mostrar();
     }, 15000);
   });
@@ -748,7 +771,7 @@ function sugerirIntentoInformativo(intentos, candidatos) {
 }
 function actualizarEntrenador() {
   const panel = document.getElementById('entrenador-logico');
-  const activo = esModoEntrenamiento() && datosSala?.estado === 'jugando';
+  const activo = esModoEntrenamiento() && !esDesafioSiete() && datosSala?.estado === 'jugando';
   panel.hidden = !activo;
   const firma = activo ? JSON.stringify(obtenerIntentos(datosSala, miRol)) : null;
   if (firma === firmaEntrenador && activo) return;
@@ -759,7 +782,7 @@ function actualizarEntrenador() {
   if (!activo) panel.open = false;
 }
 function mostrarPistaEntrenamiento(tipo) {
-  if (!esModoEntrenamiento() || datosSala?.estado !== 'jugando') return;
+  if (!esModoEntrenamiento() || esDesafioSiete() || datosSala?.estado !== 'jugando') return;
   const intentos = obtenerIntentos(datosSala, miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
   const {candidatos,presentes,descartados,posiciones} = analizarPistasEntrenamiento(intentos);
   const salida = document.getElementById('texto-pista-logica');
@@ -773,14 +796,15 @@ function mostrarPistaEntrenamiento(tipo) {
     return;
   }
   if (tipo === 'sugerencia') {
-    const mejor = sugerirIntentoInformativo(intentos,candidatos);
+    const minimax = document.getElementById('estrategia-entrenador').value === 'minimax';
+    const mejor = minimax ? elegirMinimax(intentos,candidatos,obtenerNumerosPosibles()) : sugerirIntentoInformativo(intentos,candidatos);
     if (!mejor) return;
     sugerenciaEntrenador = mejor.numero;
     usar.hidden = false;
     if (candidatos.length === 1) {
       salida.textContent = 'Hay una única solución compatible. Si querés revelarla, presioná Usar sugerencia.';
     } else {
-      salida.textContent = 'Probá '+mejor.numero+'. Entre las opciones evaluadas, este intento divide bien las posibilidades: quedarían unas '+mejor.esperado.toLocaleString('es-AR',{maximumFractionDigits:1})+' combinaciones en promedio (como máximo '+mejor.peor+'). '+(mejor.compatible ? 'También podría ser la solución.' : 'Es una jugada exploratoria: sirve para obtener información aunque no pueda ser la solución.');
+      salida.textContent = 'Probá '+mejor.numero+'. '+(minimax ? 'Minimax: esta jugada minimiza el mayor grupo posible entre todas las jugadas válidas. ' : 'Eficiencia promedio: entre las opciones evaluadas, esta jugada reduce bien las posibilidades. ')+'Quedarían unas '+mejor.esperado.toLocaleString('es-AR',{maximumFractionDigits:1})+' combinaciones en promedio (como máximo '+mejor.peor+'). '+(mejor.compatible ? 'También podría ser la solución.' : 'Es una jugada exploratoria: sirve para obtener información aunque no pueda ser la solución.');
     }
     return;
   }
@@ -806,8 +830,13 @@ function mostrarPistaEntrenamiento(tipo) {
 document.getElementById('btn-pista-logica').addEventListener('click',()=>mostrarPistaEntrenamiento('pista'));
 document.getElementById('btn-analizar-candidatos').addEventListener('click',()=>mostrarPistaEntrenamiento('analisis'));
 document.getElementById('btn-sugerir-intento').addEventListener('click',()=>mostrarPistaEntrenamiento('sugerencia'));
+document.getElementById('estrategia-entrenador').addEventListener('change',()=>{
+  sugerenciaEntrenador=null;
+  document.getElementById('btn-usar-sugerencia').hidden=true;
+  document.getElementById('texto-pista-logica').textContent='Estrategia cambiada. Pedí una nueva sugerencia cuando quieras.';
+});
 document.getElementById('btn-usar-sugerencia').addEventListener('click',()=>{
-  if (!esModoEntrenamiento() || datosSala?.estado !== 'jugando' || !sugerenciaEntrenador) return;
+  if (!esModoEntrenamiento() || esDesafioSiete() || datosSala?.estado !== 'jugando' || !sugerenciaEntrenador) return;
   document.querySelectorAll('#intento-inputs .digito-input').forEach((input,i)=>{input.value=sugerenciaEntrenador[i];});
   document.getElementById('texto-pista-logica').textContent = 'Sugerencia cargada. Revisala antes de enviarla.';
   document.getElementById('btn-usar-sugerencia').hidden = true;
@@ -909,7 +938,7 @@ document.getElementById('btn-analizar-partida').addEventListener('click',()=>{
 // Archivo personal: resultados locales, sin nombres de rivales ni secretos separados.
 const HISTORIAL_PREFIJO = 'numeritos:historial:v1:';
 const SEGUIMIENTO_PREFIJO = 'numeritos:seguimiento:v1:';
-const MODOS_HISTORIAL = {entrenamiento:'Entrenamiento',maquina:'Máquina',online:'Multijugador',legendarioLocal:'Legendario · Máquina',legendarioOnline:'Legendario · Online'};
+const MODOS_HISTORIAL = {entrenamiento:'Entrenamiento',desafioSiete:'Desafío de siete',maquina:'Máquina',online:'Multijugador',legendarioLocal:'Legendario · Máquina',legendarioOnline:'Legendario · Online'};
 let paginaHistorial=0;
 const TAM_PAGINA_HISTORIAL=10;
 function claveSeguimientoOnline() {
@@ -938,7 +967,7 @@ function registrarEvolucionHistorial() {
     const intentos=obtenerIntentos(datosSala,miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
     const revision=analizarPartidaTerminada(intentos);
     if(!revision)return;
-    const modo=esModoEntrenamiento()?'entrenamiento':esModoMaquina()?'maquina':esModoLegendario()?(esPartidaLocal()?'legendarioLocal':'legendarioOnline'):'online';
+    const modo=esDesafioSiete()?'desafioSiete':esModoEntrenamiento()?'entrenamiento':esModoMaquina()?'maquina':esModoLegendario()?(esPartidaLocal()?'legendarioLocal':'legendarioOnline'):'online';
     const resultado=modo==='entrenamiento'?'completado':datosSala.ganador===miRol?'victoria':datosSala.ganador==='empate'?'empate':'derrota';
     const firma=JSON.stringify([resultado,intentos,datosSala.ronda]);
     const id=esPartidaLocal()?datosSala.idHistorial:identificarRegistroOnline(true,firma);
@@ -974,7 +1003,7 @@ function mostrarHistorialPersonal(){
   detalle.hidden=true;detalle.replaceChildren();
   stats.replaceChildren();lista.replaceChildren();grafico.replaceChildren();
   // Las estadísticas nunca promedian entrenamiento con competición.
-  for(const grupo of [registros.filter(r=>r.modo==='entrenamiento'),registros.filter(r=>r.modo!=='entrenamiento')]){
+  for(const grupo of [registros.filter(r=>r.modo==='entrenamiento'),registros.filter(r=>r.modo==='desafioSiete'),registros.filter(r=>!['entrenamiento','desafioSiete'].includes(r.modo))]){
     if(!grupo.length)continue;
     const entreno=grupo[0].modo==='entrenamiento';
     const resueltos=grupo.filter(r=>r.resuelto);
@@ -984,7 +1013,7 @@ function mostrarHistorialPersonal(){
     const empates=grupo.filter(r=>r.resultado==='empate').length;
     const derrotas=grupo.filter(r=>r.resultado==='derrota').length;
     const section=document.createElement('section');section.className='stats-grupo';
-    const titulo=document.createElement('h3');titulo.textContent=entreno?'Entrenamiento (ayudas opcionales)':'Competición';
+    const titulo=document.createElement('h3');titulo.textContent=entreno?'Entrenamiento (ayudas opcionales)':grupo[0].modo==='desafioSiete'?'Desafío de siete (sin ayudas)':'Competición';
     const resumen=document.createElement('p');resumen.textContent=grupo.length+' partidas · '+(entreno?'Completadas: '+grupo.length:victorias+' victorias · '+empates+' empates · '+derrotas+' derrotas · '+formatoHistorial(victorias/grupo.length*100)+' % victorias');
     const rendimiento=document.createElement('p');rendimiento.textContent=promedio===null?'Aún no descubriste un número en este grupo.':'Promedio al resolver: '+formatoHistorial(promedio)+' intentos · Mejor marca: '+mejor;
     section.append(titulo,resumen,rendimiento);stats.append(section);
@@ -1167,7 +1196,9 @@ document.getElementById('btn-jugar-maquina').addEventListener('click', async () 
   manejarCambioEstado();
 });
 
-document.getElementById('btn-entrenar').addEventListener('click', async () => {
+document.getElementById('btn-entrenar').addEventListener('click', () => iniciarEntrenamiento(false));
+document.getElementById('btn-desafio-siete').addEventListener('click', () => iniciarEntrenamiento(true));
+async function iniciarEntrenamiento(desafioSiete) {
   const nombre = document.getElementById('nombre-entrenar').value.trim();
   if (!nombre) return mostrarError('error-lobby', 'Poné tu nombre.');
 
@@ -1182,6 +1213,7 @@ document.getElementById('btn-entrenar').addEventListener('click', async () => {
   datosSala = {
     estado: 'jugando',
     modo: 'entrenamiento',
+    desafioSiete,
     local: true,
     salaId: miSala,
     turno: 'jugador_1',
@@ -1193,7 +1225,7 @@ document.getElementById('btn-entrenar').addEventListener('click', async () => {
   await guardarPartidaLocal();
   mostrarPantalla('juego');
   manejarCambioEstado();
-});
+}
 
 // Modo Legendario (local contra máquina)
 document.getElementById('btn-legendario-maquina').addEventListener('click', async () => {
@@ -1365,6 +1397,7 @@ async function registrarIntento(rol, digitos) {
   const esLegendario = esModoLegendario(sala);
 
   // Validación de estado y turno (excepto en Entrenamiento)
+  if (esEntrenamiento && (estado !== 'jugando' || (esDesafioSiete(sala) && obtenerIntentos(sala,rol).length >= 7))) return false;
   if (!esEntrenamiento) {
     if (estado !== 'jugando' && estado !== 'ultima_chance') return false;
     if (sala.turno !== rol) return false;
@@ -1431,7 +1464,10 @@ async function registrarIntento(rol, digitos) {
     }
   } else if (esEntrenamiento) {
     cambios.turno = 'jugador_1';
-    cambios.estado = 'jugando';
+    if (esDesafioSiete(sala) && intentos.length >= 7) {
+      cambios.estado = 'terminado';
+      cambios.ganador = 'jugador_2';
+    } else cambios.estado = 'jugando';
   } else if (esLegendario) {
     cambios.turno = obtenerRolOponente(rol);
     cambios.ronda = rol === 'jugador_2' ? (sala.ronda || 1) + 1 : (sala.ronda || 1);
@@ -1662,7 +1698,9 @@ function renderizarJuego() {
   actualizarEntrenador();
   actualizarAnalisisFinal();
 
-  document.getElementById('ronda-badge').textContent = entrenamiento ? 'Entrenando' : `Ronda ${ronda}`;
+  const desafio = esDesafioSiete();
+  const usadosDesafio = desafio ? obtenerIntentos(datosSala,miRol).length : 0;
+  document.getElementById('ronda-badge').textContent = desafio ? `${usadosDesafio}/7 intentos` : entrenamiento ? 'Entrenando' : `Ronda ${ronda}`;
   btnVerResultado.classList.toggle('oculto', estado !== 'terminado');
   renderizarDescartes();
 
@@ -1677,7 +1715,7 @@ function renderizarJuego() {
 
   if (entrenamiento) {
     turnoInd.classList.add('mi-turno');
-    turnoTexto.textContent = '🎯 Adiviná el número secreto';
+    turnoTexto.textContent = desafio ? (estado==='terminado'?'Desafío terminado':`🎯 Desafío de siete · quedan ${7-usadosDesafio}`) : '🎯 Adiviná el número secreto';
     turnoIcono.textContent = '🧠';
   } else if (legendario) {
     turnoInd.classList.add(turno === miRol ? 'mi-turno' : 'su-turno');
@@ -1729,7 +1767,7 @@ function renderizarJuego() {
   if (entrenamiento) {
     if (estado === 'terminado') {
       inputContainer.classList.add('deshabilitado');
-      aviso.textContent = '¡Felicitaciones! Revisá el historial.';
+      aviso.textContent = desafio && datosSala.ganador!==miRol ? 'Se agotaron los siete intentos. Revisá el historial.' : '¡Felicitaciones! Revisá el historial.';
     } else {
       inputContainer.classList.remove('deshabilitado');
       aviso.textContent = 'Ingresá 4 dígitos sin repetir:';
@@ -1783,10 +1821,11 @@ function mostrarResultadoFinal(forzar = false) {
   const opSecreto = legendario ? datosSala.secretoComun : (datosSala[opRol]?.secreto || '????');
 
   if (entrenamiento) {
-    titulo.textContent = '🎉 ¡Acertaste!';
-    titulo.style.color = 'var(--exito)';
     const totalIntentos = obtenerIntentos(datosSala, miRol).length;
-    detalle.textContent = `Descubriste el número en ${totalIntentos} intento${totalIntentos !== 1 ? 's' : ''}.`;
+    const fracaso = esDesafioSiete() && ganador !== miRol;
+    titulo.textContent = fracaso ? 'Desafío no superado' : esDesafioSiete() ? '🏆 ¡Desafío superado!' : '🎉 ¡Acertaste!';
+    titulo.style.color = fracaso ? 'var(--error)' : 'var(--exito)';
+    detalle.textContent = fracaso ? 'Agotaste los siete intentos sin descubrir el número.' : `Descubriste el número en ${totalIntentos} intento${totalIntentos !== 1 ? 's' : ''}.`;
     secretos.textContent = `El número era: ${opSecreto}`;
   } else if (legendario) {
     if (ganador === miRol) {

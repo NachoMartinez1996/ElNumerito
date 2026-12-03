@@ -117,6 +117,12 @@ test('Actualización disponible: aviso sin recarga y opción de posponer', async
   await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
   await page.locator('#btn-posponer-actualizacion').click();
   await expect(page.locator('#aviso-actualizacion')).toBeHidden();
+  await expect(page.locator('#btn-actualizacion-pendiente')).toBeVisible();
+  await page.locator('#btn-actualizacion-pendiente').click();
+  await expect(page.locator('#aviso-actualizacion')).toBeVisible();
+  await expect(page.locator('#btn-actualizacion-pendiente')).toBeHidden();
+  await page.locator('#btn-posponer-actualizacion').click();
+  await expect(page.locator('#btn-actualizacion-pendiente')).toBeVisible();
   await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
 });
 
@@ -142,6 +148,10 @@ test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', asyn
   await expect(page.locator('#texto-pista-logica')).toContainText('360 combinaciones');
   await page.locator('#btn-sugerir-intento').click();
   await expect(page.locator('#texto-pista-logica')).toContainText('Probá ');
+  await page.locator('#estrategia-entrenador').selectOption('minimax');
+  await expect(page.locator('#btn-usar-sugerencia')).toBeHidden();
+  await page.locator('#btn-sugerir-intento').click();
+  await expect(page.locator('#texto-pista-logica')).toContainText('Minimax');
   await page.locator('#btn-usar-sugerencia').click();
   await expect(page.locator('#lista-propia .historial-fila')).toHaveCount(1);
   const numero = await page.locator('#intento-inputs input').evaluateAll(els=>els.map(el=>(el as HTMLInputElement).value).join(''));
@@ -249,3 +259,28 @@ test('Historial: guarda una partida terminada una sola vez y permite revisarla',
   await expect(page.locator('#lista-historial button')).toHaveCount(0);
   await page.locator('#cerrar-historial').click();
 });
+
+for (const acertar of [false,true]) {
+  test('Desafío de siete: '+(acertar?'victoria en el séptimo':'derrota al agotar intentos'), async ({page}) => {
+    await page.goto(url);
+    await page.locator('#tab-entrenar').click();
+    await page.locator('#nombre-entrenar').fill('Prueba');
+    await page.locator('#btn-desafio-siete').click();
+    await expect(page.locator('#ronda-badge')).toHaveText('0/7 intentos');
+    await expect(page.locator('#entrenador-logico')).toBeHidden();
+    // Simular una partida guardada con seis intentos válidos y un secreto conocido.
+    await page.evaluate(() => localStorage.setItem('partidaEntrenamientoLocal',JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',desafioSiete:true,local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:Array.from({length:6},()=>({numero:'4567',buenos:0,regulares:0}))},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'0123',intentos:[],listo:true}
+    })));
+    await page.reload();
+    await expect(page.locator('#ronda-badge')).toHaveText('6/7 intentos');
+    await expect(page.locator('#entrenador-logico')).toBeHidden();
+    for(const [i,d] of [...(acertar?'0123':'4567')].entries())await page.locator('#intento-inputs input').nth(i).fill(d);
+    await page.locator('#btn-enviar-intento').click();
+    await expect(page.locator('#ronda-badge')).toHaveText('7/7 intentos');
+    await expect(page.locator('#resultado-secretos')).toHaveText('El número era: 0123');
+    await expect(page.getByText(acertar?'🏆 ¡Desafío superado!':'Desafío no superado',{exact:true})).toBeVisible();
+  });
+}

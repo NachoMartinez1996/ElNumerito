@@ -341,3 +341,6 @@ select option { background: #14142b; color: #fff; }
 #lista-historial,#revision-historica {display:grid;gap:7px;margin:10px 0;}
 .historial-barra {display:grid;grid-template-columns:60px 1fr;align-items:center;gap:8px;margin:4px 0;}
 .historial-barra progress {width:100%;accent-color:#78dbe8;}
+
+#btn-actualizacion-pendiente {position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:12px;z-index:60;min-height:36px;max-width:calc(100% - 100px);background:#222538;border:1px solid #3c516a;box-shadow:0 4px 12px #0005;color:#d6e0ed;font-size:.75rem;}
+#estrategia-entrenador {display:block;width:100%;margin:6px 0;font-size:.85rem;}

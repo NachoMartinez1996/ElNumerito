@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.5.1" />
+  <link rel="stylesheet" href="styles.css?v=4.6.0" />
   <title>Numeritos</title>
 </head>
 <body>
@@ -22,6 +22,7 @@
     <span>Hay una actualización disponible.</span>
     <div><button id="btn-actualizar-app" class="btn-mini" type="button">Actualizar</button> <button id="btn-posponer-actualizacion" class="btn-mini" type="button">Más tarde</button></div>
   </aside>
+  <button id="btn-actualizacion-pendiente" class="btn-mini" type="button" hidden aria-label="Abrir actualización pendiente">↻ Actualización pendiente</button>
   <p id="estado-conexion-sala" role="status" aria-live="polite" hidden></p>
   <p id="aviso-guardado-local" role="alert" hidden style="padding: 0.75rem; text-align: center;"></p>
   <!-- Pantalla de Lobby -->
@@ -60,6 +61,8 @@
       <div id="form-entrenar" class="form-panel oculto">
         <input type="text" id="nombre-entrenar" placeholder="Tu nombre" maxlength="12" autocomplete="off" />
         <button id="btn-entrenar" class="btn-primary">Comenzar entrenamiento</button>
+        <button id="btn-desafio-siete" class="btn-secondary" type="button">🏆 Desafío de siete intentos</button>
+        <p class="entrenador-intro">Desafío: descubrí el número en siete intentos o menos, sin ayudas.</p>
       </div>
       <div id="form-legendario" class="form-panel oculto">
         <input type="text" id="nombre-legendario" placeholder="Tu nombre" maxlength="12" autocomplete="off" />
@@ -83,7 +86,7 @@
     <div class="historial-encabezado"><h2 id="titulo-historial">Mi historial</h2><button id="cerrar-historial" class="btn-mini" type="button">Cerrar</button></div>
     <p class="entrenador-intro">Partidas terminadas registradas en este dispositivo. Las ayudas de entrenamiento no cuentan como competición.</p>
     <label for="filtro-historial">Modalidad</label>
-    <select id="filtro-historial"><option value="todos">Todas</option><option value="entrenamiento">Entrenamiento</option><option value="maquina">Máquina</option><option value="online">Multijugador</option><option value="legendarioLocal">Legendario · Máquina</option><option value="legendarioOnline">Legendario · Online</option></select>
+    <select id="filtro-historial"><option value="todos">Todas</option><option value="entrenamiento">Entrenamiento</option><option value="desafioSiete">Desafío de siete</option><option value="maquina">Máquina</option><option value="online">Multijugador</option><option value="legendarioLocal">Legendario · Máquina</option><option value="legendarioOnline">Legendario · Online</option></select>
     <div id="estadisticas-historial"></div>
     <div id="grafico-historial"></div>
     <h3>Partidas registradas</h3>
@@ -146,6 +149,9 @@
         <details id="entrenador-logico" class="entrenador-logico" hidden>
           <summary>💡 Entrenador lógico</summary>
           <p class="entrenador-intro">Ayudas opcionales, sin consultar el número secreto.</p>
+          <label for="estrategia-entrenador" class="entrenador-intro">Estrategia de sugerencias</label>
+          <select id="estrategia-entrenador"><option value="promedio">Eficiencia promedio</option><option value="minimax">Minimax · reducir el peor caso</option></select>
+          <p class="entrenador-intro">Minimax garantiza como máximo siete intentos si seguís todas sus sugerencias desde el inicio. El modo promedio busca reducir el número de opciones en promedio.</p>
           <div class="entrenador-acciones">
             <button id="btn-pista-logica" class="btn-mini" type="button">Pista lógica</button>
             <button id="btn-analizar-candidatos" class="btn-mini" type="button">Analizar posibilidades</button>
@@ -225,7 +231,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.5.1"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.5.1</p>
+  <script type="module" src="app.js?v=4.6.0"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.6.0</p>
 </body>
 </html>
