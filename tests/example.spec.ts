@@ -324,6 +324,8 @@ test('Sincronización opcional: historial disponible sin iniciar Google',async({
   expect(await page.evaluate(()=>localStorage.getItem('numeritos:sync:uid:v1'))).toBeNull();
 });
 
+test.describe('Sincronización con Firebase simulado',()=>{
+  test.use({serviceWorkers:'block'});
 test('Sincroniza al recargar, desactiva Sin cambios y recupera nuevos registros', async ({page,context})=>{
   const remoto:Record<string,string>={};
   const registro=(id:string)=>({id,fecha:'2026-11-20T12:00:00.000Z',modo:'entrenamiento',resultado:'completado',dificultad:null,intentos:[{numero:'8642',buenos:4,regulares:0}],restantes:1,resuelto:true});
@@ -338,6 +340,7 @@ test('Sincroniza al recargar, desactiva Sin cambios y recupera nuevos registros'
     consultas++;await route.fulfill({json:remoto,headers});
   });
   await page.goto(url);
+  await expect(page.locator('#sync-resumen-lobby')).toContainText('Google conectado');
   await page.evaluate(r=>{localStorage.setItem('numeritos:sync:uid:v1','sync-test');localStorage.setItem('numeritos:historial:v1:'+r.id,JSON.stringify(r));},registro('local-1'));
   await page.reload();
   await expect.poll(()=>Object.keys(remoto)).toContain('local-1');
@@ -387,4 +390,6 @@ test('Recupera cuenta Google persistida aunque el historial aún no esté vincul
   await page.locator('#btn-historial-personal').click();
   await expect(page.locator('#btn-google-historial')).toBeVisible();
   expect(consultas).toBe(0);
+});
+
 });

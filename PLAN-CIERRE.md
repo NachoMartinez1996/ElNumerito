@@ -3,19 +3,33 @@
 ## 1. Sincronización y experiencia de uso
 - [x] Historial privado por UID Google, importación/exportación y deduplicación.
 - [x] Sincronización automática al abrir, F5, reconectar y volver a una pestaña visible; botón desactivado al estar al día (v4.8.1, CI superada).
-- [x] Restauración de sesión Google independiente de la vinculación al abrir o F5 (v4.8.2, pendiente de CI).
+- [x] Restauración de sesión Google independiente de la vinculación al abrir o F5 (v4.8.2: 49 pruebas aprobadas, 2 fallos WebKit; ajuste v4.8.3 pendiente de CI).
 - [ ] Comprobar con la misma cuenta en dos dispositivos, recuperar una partida creada offline y verificar pausa de sincronización.
-- [ ] Si aparecen conflictos, conservar ambas copias y documentar una resolución; no sobrescribir automáticamente.
+- [ ] Si aparecen conflictos, conservar ambos registros en sus respectivos almacenamientos y documentar una resolución; no sobrescribir automáticamente.
 
 ## 2. Reglas de Firebase
 - [ ] Verificar partidas actuales con dos usuarios y la sincronización privada.
 - [ ] Publicar database.rules.json (cierra partidas legado sin afectar historial_v1 ni partidas_v2). Conservar copia de reglas transitorias para una eventual reversión.
-- [ ] Probar acceso no autorizado al historial y salas. Las partidas_v2 siguen siendo de confianza entre participantes; no afirmar que el cliente es un árbitro seguro.
+- [x] Probar acceso no autorizado al historial y salas en el emulador (CI v4.8.2 aprobada); pendiente comprobación en producción. Las partidas_v2 siguen siendo de confianza entre participantes; no afirmar que el cliente es un árbitro seguro.
 
 ## 3. Árbitro opcional
-- [ ] Evaluar prototipo PR #3 de Cloudflare únicamente en plan gratuito y rama separada.
+- [x] Prototipo PR #3 de Cloudflare en rama separada, pruebas puras del motor aprobadas; sin despliegue ni integración.
 - [ ] Pruebas de runtime, identidad, concurrencia, reconexión, turnos, secretos, límites de abuso e idempotencia. Integrar solo si resulta proporcionado al uso real.
 - [ ] Mantener el PvP actual y los modos offline si el prototipo no resulta viable. No activar facturación.
 - [ ] Si se migra, cerrar partidas_v2 solo tras verificar la nueva modalidad.
 
 No se añade desafío diario ni ranking. El entrenador sigue siendo exclusivo de entrenamiento.
+
+## Criterios de aceptación antes de cerrar Firebase
+
+- [ ] En versión 4.8.3 o posterior, entrar una vez con Google y vincular historial si es necesario. F5 y cerrar/reabrir: sesión recuperada sin intervención; el botón termina en Sin cambios.
+- [ ] En dispositivo A, completar una partida sin red. Reconectar y comprobar que se sincroniza. En dispositivo B, con la misma cuenta, comprobar que aparece exactamente una vez. Repetir en sentido inverso.
+- [ ] Pausar y cerrar sesión; F5 no debe volver a conectarla. Iniciar de nuevo con la misma cuenta y confirmar recuperación.
+- [ ] Con dos sesiones anónimas diferentes, crear sala normal, unirse, completar partida, probar última chance, revancha y reconexión. Repetir modo legendario.
+- [ ] Tras pruebas satisfactorias, guardar las reglas que estén publicadas y aplicar database.rules.json. Repetir una partida nueva y comprobar el historial. Si falla, restaurar la copia de reglas anterior.
+
+### Registro de decisiones
+- Google e identidad anónima separadas, sincronización opcional y offline primero.
+- No asumir que pruebas simuladas de Google equivalen a verificar OAuth en dispositivos reales.
+- El árbitro se mantiene experimental, sin facturación, hasta decidir si conviene integrarlo.
+- Mantener la hoja de ruta en el repositorio, con estados y evidencias de pruebas, como patrón para las demás PWAs. Actualizarla al cerrar cada etapa, no marcar como verificado lo que solo está implementado.

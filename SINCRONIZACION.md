@@ -15,3 +15,6 @@ Cada apertura o recarga solicita una comprobación en segundo plano si hay una c
 ## v4.8.2: restauración independiente de Google
 
 Al arrancar online se inicializa la identidad Google aunque aún no haya UID de historial vinculado. Se recupera la sesión persistida de Firebase, como en Lumina, sin abrir ventanas de acceso automáticamente. Si ya hay vínculo y coincide el UID, la sincronización arranca sola. Si todavía no hay vínculo, se conserva la sesión y se solicita consentimiento una sola vez. Si el usuario cerró sesión o el navegador eliminó la sesión, no se fuerza la autenticación; deberá reconectar explícitamente. Si falla la persistencia local, se intenta persistencia de sesión y se informa de la limitación. Nunca se bloquea la partida offline.
+
+## v4.8.3
+Se difiere la recuperación de Google hasta completar la recuperación local. Se limita la espera de autenticación y se permite reintentar ante fallos. Las pruebas de Firebase simulado aíslan el service worker para evitar interferencias con las rutas de prueba; el uso offline del service worker se sigue probando por separado. La validación con Google real sigue pendiente.

@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.2';
+import { elegirMinimax } from './minimax.mjs?v=4.8.3';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -1188,6 +1188,8 @@ const SYNC_PAUSA_KEY='numeritos:sync:pausa:v1';
 const SYNC_ULTIMA_KEY='numeritos:sync:ultima:v1';
 let syncApi=null,syncInicializando=null,syncOcupado=false,syncTimer=null;
 let restauracionGoogle=null, persistenciaGoogleLimitada=false;
+let inicioLocalCompleto=false;
+function conLimiteAuth(promesa,ms=12000){let timer;return Promise.race([promesa,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('La recuperación de Google tardó demasiado.')),ms);})]).finally(()=>clearTimeout(timer));}
 let syncFirmaConfirmada=null,syncNecesitaComprobar=true,syncHuboError=false,syncRepetir=false;
 const SYNC_INTERVALO=60000;
 // Las partidas son append-only: la firma de IDs detecta nuevas partidas incluso entre pestañas.
@@ -1228,21 +1230,21 @@ async function cargarSyncHistorial(){
   if(syncApi)return syncApi;
   if(syncInicializando)return syncInicializando;
   syncInicializando=(async()=>{
-    const [app,auth]=await Promise.all([
+    const [app,auth]=await conLimiteAuth(Promise.all([
       import('https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js')
-    ]);
+    ]));
     const nombre='numeritos-historial';
     const instancia=app.getApps().find(a=>a.name===nombre)||app.initializeApp(firebaseConfig,nombre);
     const sesion=auth.getAuth(instancia);
     sesion.useDeviceLanguage?.();
     // Como Lumina, pedir persistencia local sin perder una sesión recuperada si el navegador la limita.
-    try{await auth.setPersistence(sesion,auth.browserLocalPersistence);}
+    try{await conLimiteAuth(auth.setPersistence(sesion,auth.browserLocalPersistence));}
     catch{
       persistenciaGoogleLimitada=true;
-      if(auth.browserSessionPersistence)try{await auth.setPersistence(sesion,auth.browserSessionPersistence);}catch{}
+      if(auth.browserSessionPersistence)try{await conLimiteAuth(auth.setPersistence(sesion,auth.browserSessionPersistence));}catch{}
     }
-    await sesion.authStateReady();
+    await conLimiteAuth(sesion.authStateReady());
     syncApi={auth:sesion,login:auth.signInWithPopup,logout:auth.signOut,provider:auth.GoogleAuthProvider};
     auth.onAuthStateChanged(sesion,()=>{mostrarCuentaSync();if(!syncOcupado&&!restauracionGoogle&&sesion.currentUser?.uid===LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')solicitarSyncHistorial();});
     mostrarCuentaSync();
@@ -1252,7 +1254,7 @@ async function cargarSyncHistorial(){
 }
 // Restaurar la identidad de Google es independiente de haber vinculado datos.
 function restaurarSesionGoogle(){
-  if(!navigator.onLine||LS.getItem(SYNC_PAUSA_KEY)==='1')return Promise.resolve(null);
+  if(!inicioLocalCompleto||!navigator.onLine||LS.getItem(SYNC_PAUSA_KEY)==='1')return Promise.resolve(null);
   if(restauracionGoogle)return restauracionGoogle;
   restauracionGoogle=Promise.resolve().then(async()=>{
     const api=await cargarSyncHistorial();
@@ -1264,7 +1266,7 @@ function restaurarSesionGoogle(){
     else if(user&&!uid)estadoSync('Sesión de Google recuperada. Confirmá una sola vez la vinculación del historial.');
     return user;
   }).catch(()=>{
-    if(LS.getItem(SYNC_UID_KEY)){syncHuboError=true;estadoSync('No se pudo recuperar la sesión de Google. Tu historial local se conserva.');}
+    syncHuboError=true;estadoSync('No se pudo recuperar la sesión de Google. Tu historial local se conserva. Podés reintentar cuando haya conexión.');
     return null;
   }).finally(()=>{restauracionGoogle=null;mostrarCuentaSync();});
   mostrarCuentaSync();
@@ -1381,7 +1383,6 @@ document.getElementById('btn-historial-personal').addEventListener('click',()=>{
 // No se espera a Firebase para mostrar el juego ni para recuperar partidas offline.
 mostrarCuentaSync();
 // Incluso si todavía no se vinculó el historial, Firebase puede recuperar la cuenta.
-setTimeout(()=>{void restaurarSesionGoogle();},0);
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));
   const presencia = {};
@@ -2407,3 +2408,6 @@ if (miSala === ENTRENAMIENTO_SALA_ID && miRol && miNombre && partidaLocal && par
 } else {
   mostrarPantalla('lobby');
 }
+// Primero concluir el arranque local y después recuperar Google sin bloquear la interfaz.
+inicioLocalCompleto=true;
+void restaurarSesionGoogle();
