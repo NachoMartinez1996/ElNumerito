@@ -624,6 +624,119 @@ function obtenerCandidatosPorPistas(intentos) {
   });
 }
 
+// Entrenador: recibe exclusivamente intentos y pistas visibles, nunca el secreto.
+let firmaEntrenador = null;
+let sugerenciaEntrenador = null;
+function analizarPistasEntrenamiento(intentos) {
+  const candidatos = obtenerCandidatosPorPistas(intentos);
+  const presentes = [], descartados = [], posiciones = [];
+  if (candidatos.length) {
+    for (const digito of '0123456789') {
+      if (candidatos.every(n => n.includes(digito))) presentes.push(digito);
+      if (candidatos.every(n => !n.includes(digito))) descartados.push(digito);
+    }
+    for (let i = 0; i < 4; i++) {
+      if (candidatos.every(n => n[i] === candidatos[0][i])) posiciones.push({posicion:i+1, digito:candidatos[0][i]});
+    }
+  }
+  return { candidatos, presentes, descartados, posiciones };
+}
+function muestraEquidistante(lista, max) {
+  if (lista.length <= max) return lista;
+  return Array.from({length:max}, (_,i) => lista[Math.floor(i * (lista.length-1)/(max-1))]);
+}
+function sugerirIntentoInformativo(intentos, candidatos) {
+  if (!candidatos.length) return null;
+  if (candidatos.length === 1) return {numero:candidatos[0], esperado:1, peor:1, compatible:true};
+  const usados = new Set(intentos.map(i => i.numero));
+  const conjunto = new Set(candidatos);
+  const propuestas = [...new Set([
+    ...muestraEquidistante(candidatos.filter(n => !usados.has(n)), 80),
+    ...muestraEquidistante(obtenerNumerosPosibles().filter(n => !usados.has(n)), 40)
+  ])];
+  let mejor = null;
+  for (const numero of propuestas) {
+    const grupos = new Uint16Array(25);
+    for (const candidato of candidatos) {
+      const {buenos, regulares} = calcularBuenosRegulares(candidato, numero);
+      grupos[buenos*5+regulares]++;
+    }
+    const suma = grupos.reduce((acc,n)=>acc+n*n,0);
+    const peor = Math.max(...grupos);
+    const compatible = conjunto.has(numero);
+    if (!mejor || suma < mejor.suma || (suma === mejor.suma && (peor < mejor.peor || (peor === mejor.peor && compatible && !mejor.compatible)))) {
+      mejor = {numero, suma, peor, esperado:suma/candidatos.length, compatible};
+    }
+  }
+  return mejor;
+}
+function actualizarEntrenador() {
+  const panel = document.getElementById('entrenador-logico');
+  const activo = esModoEntrenamiento() && datosSala?.estado === 'jugando';
+  panel.hidden = !activo;
+  const firma = activo ? JSON.stringify(obtenerIntentos(datosSala, miRol)) : null;
+  if (firma === firmaEntrenador && activo) return;
+  firmaEntrenador = firma;
+  sugerenciaEntrenador = null;
+  document.getElementById('btn-usar-sugerencia').hidden = true;
+  document.getElementById('texto-pista-logica').textContent = 'Pedí una pista cuando la necesites. Las deducciones usan únicamente tus intentos.';
+  if (!activo) panel.open = false;
+}
+function mostrarPistaEntrenamiento(tipo) {
+  if (!esModoEntrenamiento() || datosSala?.estado !== 'jugando') return;
+  const intentos = obtenerIntentos(datosSala, miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
+  const {candidatos,presentes,descartados,posiciones} = analizarPistasEntrenamiento(intentos);
+  const salida = document.getElementById('texto-pista-logica');
+  const usar = document.getElementById('btn-usar-sugerencia');
+  usar.hidden = true;
+  sugerenciaEntrenador = null;
+  if (!candidatos.length) { salida.textContent = 'Las pistas no son compatibles entre sí. Revisá el historial.'; return; }
+  if (tipo === 'analisis') {
+    salida.textContent = candidatos.length === 1 ? 'Queda una única combinación compatible. ¡Ya podés deducir el número!' :
+      'Quedan '+candidatos.length.toLocaleString('es-AR')+' combinaciones de las 5.040 iniciales. Eliminaste '+Math.round((1-candidatos.length/5040)*100)+' % de las posibilidades.';
+    return;
+  }
+  if (tipo === 'sugerencia') {
+    const mejor = sugerirIntentoInformativo(intentos,candidatos);
+    if (!mejor) return;
+    sugerenciaEntrenador = mejor.numero;
+    usar.hidden = false;
+    if (candidatos.length === 1) {
+      salida.textContent = 'Hay una única solución compatible. Si querés revelarla, presioná Usar sugerencia.';
+    } else {
+      salida.textContent = 'Probá '+mejor.numero+'. Entre las opciones evaluadas, este intento divide bien las posibilidades: quedarían unas '+mejor.esperado.toLocaleString('es-AR',{maximumFractionDigits:1})+' combinaciones en promedio (como máximo '+mejor.peor+'). '+(mejor.compatible ? 'También podría ser la solución.' : 'Es una jugada exploratoria: sirve para obtener información aunque no pueda ser la solución.');
+    }
+    return;
+  }
+  if (!intentos.length) {
+    salida.textContent = 'Empezá con cuatro dígitos distintos. Un buen intento inicial explora cuatro de los diez dígitos; después compará la suma de buenos y regulares.';
+    return;
+  }
+  if (candidatos.length === 1) {
+    salida.textContent = 'Las pistas ya determinan una única solución. Combiná los descartes y las posiciones antes de pedir la sugerencia final.';
+    return;
+  }
+  const deducciones = [];
+  if (descartados.length) deducciones.push('No aparecen: '+descartados.join(', ')+'.');
+  if (presentes.length) deducciones.push('Están necesariamente: '+presentes.join(', ')+'.');
+  if (posiciones.length) deducciones.push('Posiciones confirmadas: '+posiciones.map(p=>p.posicion+'ª = '+p.digito).join('; ')+'.');
+  if (!deducciones.length) {
+    const ultimo = intentos[intentos.length-1];
+    deducciones.push('El intento '+ultimo.numero+' comparte exactamente '+(ultimo.buenos+ultimo.regulares)+' dígitos con el secreto; '+ultimo.buenos+' están en su posición y '+ultimo.regulares+' en otra. Probá cambiar algunas posiciones o explorar otros dígitos para distinguir posibilidades.');
+  }
+  salida.textContent = deducciones.join(' ');
+}
+document.getElementById('btn-pista-logica').addEventListener('click',()=>mostrarPistaEntrenamiento('pista'));
+document.getElementById('btn-analizar-candidatos').addEventListener('click',()=>mostrarPistaEntrenamiento('analisis'));
+document.getElementById('btn-sugerir-intento').addEventListener('click',()=>mostrarPistaEntrenamiento('sugerencia'));
+document.getElementById('btn-usar-sugerencia').addEventListener('click',()=>{
+  if (!esModoEntrenamiento() || datosSala?.estado !== 'jugando' || !sugerenciaEntrenador) return;
+  document.querySelectorAll('#intento-inputs .digito-input').forEach((input,i)=>{input.value=sugerenciaEntrenador[i];});
+  document.getElementById('texto-pista-logica').textContent = 'Sugerencia cargada. Revisala antes de enviarla.';
+  document.getElementById('btn-usar-sugerencia').hidden = true;
+  sugerenciaEntrenador = null;
+});
+
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));
   const presencia = {};
@@ -1236,6 +1349,7 @@ function renderizarJuego() {
   const contraMaquina = esModoMaquina();
   const entrenamiento = esModoEntrenamiento();
   const legendario = esModoLegendario();
+  actualizarEntrenador();
 
   document.getElementById('ronda-badge').textContent = entrenamiento ? 'Entrenando' : `Ronda ${ronda}`;
   btnVerResultado.classList.toggle('oculto', estado !== 'terminado');
@@ -1570,6 +1684,7 @@ function resetearApp() {
   leyendaRevisionActivada = false;
   limpiarDescartesActuales();
   datosSala = null;
+  actualizarEntrenador();
   miSala = null;
   miRol = null;
   LS.removeItem('salaId');

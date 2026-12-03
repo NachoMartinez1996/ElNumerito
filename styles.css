@@ -315,3 +315,10 @@ select option { background: #14142b; color: #fff; }
 
 #aviso-actualizacion { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); z-index:60; display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:8px; width:max-content; max-width:calc(100% - 24px); padding:10px 14px; background:#222538; border:1px solid #3c516a; border-radius:14px; color:#eee; font-size:.8rem; box-shadow:0 6px 20px #0005; }
 #aviso-actualizacion .btn-mini { min-height:32px; }
+
+.entrenador-logico { margin: 14px 0; padding: 12px; background: #142234; border: 1px solid #35485c; border-radius: 12px; text-align:left; }
+.entrenador-logico summary { cursor:pointer; font-weight:700; color:#78dbe8; font-size:.9rem; }
+.entrenador-intro, #texto-pista-logica { font-size:.8rem; line-height:1.55; margin:10px 0; color:#d6e0ed; overflow-wrap:anywhere; }
+.entrenador-intro { opacity:.8; }
+.entrenador-acciones { display:flex; flex-wrap:wrap; gap:6px; }
+.entrenador-acciones button, #btn-usar-sugerencia { min-height:36px; white-space:normal; }

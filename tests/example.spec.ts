@@ -119,3 +119,40 @@ test('Actualización disponible: aviso sin recarga y opción de posponer', async
   await expect(page.locator('#aviso-actualizacion')).toBeHidden();
   await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
 });
+
+test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[{numero:'0135',buenos:0,regulares:0}]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'8642',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#entrenador-logico')).toBeVisible();
+  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#btn-pista-logica').click();
+  await expect(page.locator('#texto-pista-logica')).toContainText('No aparecen: 0, 1, 3, 5.');
+  await page.locator('#btn-analizar-candidatos').click();
+  await expect(page.locator('#texto-pista-logica')).toContainText('360 combinaciones');
+  await page.locator('#btn-sugerir-intento').click();
+  await expect(page.locator('#texto-pista-logica')).toContainText('Probá ');
+  await page.locator('#btn-usar-sugerencia').click();
+  await expect(page.locator('#lista-propia .historial-fila')).toHaveCount(1);
+  const numero = await page.locator('#intento-inputs input').evaluateAll(els=>els.map(el=>(el as HTMLInputElement).value).join(''));
+  expect(numero).toMatch(/^\d{4}$/);
+  expect(new Set(numero).size).toBe(4);
+  await expect(page.locator('#resultado-secretos')).toHaveText('');
+});
+
+test('Entrenador no disponible en modo máquina', async ({page}) => {
+  await page.goto(url);
+  await page.locator('#tab-maquina').click();
+  await page.locator('#nombre-maquina').fill('Prueba');
+  await page.locator('#btn-jugar-maquina').click();
+  await expect(page.locator('#entrenador-logico')).toBeHidden();
+});

@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.2.3" />
+  <link rel="stylesheet" href="styles.css?v=4.3.0" />
   <title>Numeritos</title>
 </head>
 <body>
@@ -127,6 +127,17 @@
           <h4>Candidatos</h4>
           <div id="descartes-digitos" class="descartes-digitos" aria-label="Dígitos candidatos"></div>
         </div>
+        <details id="entrenador-logico" class="entrenador-logico" hidden>
+          <summary>💡 Entrenador lógico</summary>
+          <p class="entrenador-intro">Ayudas opcionales, sin consultar el número secreto.</p>
+          <div class="entrenador-acciones">
+            <button id="btn-pista-logica" class="btn-mini" type="button">Pista lógica</button>
+            <button id="btn-analizar-candidatos" class="btn-mini" type="button">Analizar posibilidades</button>
+            <button id="btn-sugerir-intento" class="btn-mini" type="button">Sugerir intento</button>
+          </div>
+          <p id="texto-pista-logica" role="status" aria-live="polite">Pedí una pista cuando la necesites.</p>
+          <button id="btn-usar-sugerencia" class="btn-mini" type="button" hidden>Usar sugerencia</button>
+        </details>
         <div class="input-intento" id="input-intento-container">
           <p class="turno-aviso" id="aviso-turno-propio"></p>
           <div class="digitos-inputs" id="intento-inputs">
@@ -190,7 +201,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.2.3"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.2.3</p>
+  <script type="module" src="app.js?v=4.3.0"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.3.0</p>
 </body>
 </html>
