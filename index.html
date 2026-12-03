@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.6.0" />
+  <link rel="stylesheet" href="styles.css?v=4.7.0" />
   <title>Numeritos</title>
 </head>
 <body>
@@ -87,13 +87,28 @@
     <p class="entrenador-intro">Partidas terminadas registradas en este dispositivo. Las ayudas de entrenamiento no cuentan como competición.</p>
     <label for="filtro-historial">Modalidad</label>
     <select id="filtro-historial"><option value="todos">Todas</option><option value="entrenamiento">Entrenamiento</option><option value="desafioSiete">Desafío de siete</option><option value="maquina">Máquina</option><option value="online">Multijugador</option><option value="legendarioLocal">Legendario · Máquina</option><option value="legendarioOnline">Legendario · Online</option></select>
+    <label for="filtro-dificultad-historial">Dificultad (contra máquina)</label>
+    <select id="filtro-dificultad-historial" disabled><option value="todas">Todas</option><option value="facil">Fácil</option><option value="media">Media</option><option value="dificil">Difícil</option></select>
     <div id="estadisticas-historial"></div>
     <div id="grafico-historial"></div>
     <h3>Partidas registradas</h3>
     <div id="lista-historial"></div>
     <div class="historial-encabezado"><button id="historial-anterior" class="btn-mini" type="button">Anterior</button><span id="pagina-historial"></span><button id="historial-siguiente" class="btn-mini" type="button">Siguiente</button></div>
     <section id="revision-historica" hidden></section>
-    <button id="btn-exportar-historial" class="btn-secondary" type="button">Exportar historial (JSON)</button>
+    <section class="respaldo-historial">
+      <h3>Respaldos</h3>
+      <p>Exportá o recuperá partidas terminadas. No se modifican las partidas en curso ni las preferencias.</p>
+      <div class="historial-encabezado respaldo-acciones">
+        <button id="btn-exportar-historial" class="btn-secondary" type="button">Exportar JSON</button>
+        <button id="btn-importar-historial" class="btn-secondary" type="button">Importar JSON</button>
+      </div>
+      <input type="file" id="archivo-historial" accept=".json,application/json" hidden>
+      <p id="estado-importacion-historial" role="status" aria-live="polite"></p>
+      <div class="historial-encabezado respaldo-acciones">
+        <button id="confirmar-importacion-historial" class="btn-primary" type="button" hidden>Confirmar importación</button>
+        <button id="cancelar-importacion-historial" class="btn-secondary" type="button" hidden>Cancelar</button>
+      </div>
+    </section>
   </dialog>
 
   <!-- Pantalla de Configuración (número secreto) -->
@@ -231,7 +246,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.6.0"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.6.0</p>
+  <script type="module" src="app.js?v=4.7.0"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.7.0</p>
 </body>
 </html>

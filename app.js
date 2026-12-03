@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.6.0';
+import { elegirMinimax } from './minimax.mjs?v=4.7.0';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -995,7 +995,11 @@ const ETIQUETAS_RESULTADO={completado:'Completado',victoria:'Victoria',derrota:'
 function mostrarHistorialPersonal(){
   const filtro=document.getElementById('filtro-historial').value;
   const todos=leerHistorialPersonal();
-  const registros=todos.filter(r=>filtro==='todos'||r.modo===filtro);
+  const dificultad=document.getElementById('filtro-dificultad-historial');
+  const permiteDificultad=['maquina','legendarioLocal'].includes(filtro);
+  dificultad.disabled=!permiteDificultad;
+  if(!permiteDificultad)dificultad.value='todas';
+  const registros=todos.filter(r=>(filtro==='todos'||r.modo===filtro)&&(dificultad.value==='todas'||r.dificultad===dificultad.value));
   const stats=document.getElementById('estadisticas-historial');
   const lista=document.getElementById('lista-historial');
   const grafico=document.getElementById('grafico-historial');
@@ -1068,12 +1072,112 @@ document.getElementById('btn-historial-personal').addEventListener('click',()=>{
   paginaHistorial=0;mostrarHistorialPersonal();document.getElementById('dialogo-historial').showModal();
 });
 document.getElementById('cerrar-historial').addEventListener('click',()=>document.getElementById('dialogo-historial').close());
-document.getElementById('filtro-historial').addEventListener('change',()=>{paginaHistorial=0;mostrarHistorialPersonal();});
+document.getElementById('filtro-historial').addEventListener('change',()=>{paginaHistorial=0;document.getElementById('filtro-dificultad-historial').value='todas';mostrarHistorialPersonal();});
+document.getElementById('filtro-dificultad-historial').addEventListener('change',()=>{paginaHistorial=0;mostrarHistorialPersonal();});
 document.getElementById('historial-anterior').addEventListener('click',()=>{paginaHistorial=Math.max(0,paginaHistorial-1);mostrarHistorialPersonal();});
 document.getElementById('historial-siguiente').addEventListener('click',()=>{paginaHistorial++;mostrarHistorialPersonal();});
 document.getElementById('btn-exportar-historial').addEventListener('click',()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,partidas:leerHistorialPersonal()},null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='numeritos-historial.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+// Importación de respaldos: se valida todo antes de escribir, y nunca se reemplazan datos.
+let importacionPendiente=null;
+let generacionImportacion=0;
+const MAX_RESPALDO_BYTES=5*1024*1024;
+function normalizarRegistroHistorial(r) {
+  if(!r || typeof r!=='object' || typeof r.id!=='string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(r.id) ||
+    !Object.hasOwn(MODOS_HISTORIAL,r.modo) || !Object.hasOwn(ETIQUETAS_RESULTADO,r.resultado) ||
+    typeof r.fecha!=='string' || !Number.isFinite(Date.parse(r.fecha)) || !Array.isArray(r.intentos) ||
+    (r.dificultad!=null && !['facil','media','dificil'].includes(r.dificultad)))throw Error('Registro de partida inválido.');
+  const intentos=r.intentos.map((i,index)=>{
+    if(!i || typeof i.numero!=='string' || validarDigitosUnicos(i.numero) ||
+      !Number.isInteger(i.buenos) || !Number.isInteger(i.regulares) || i.buenos<0 || i.regulares<0 ||
+      i.buenos+i.regulares>4 || (i.buenos===4 && index!==r.intentos.length-1))throw Error('Intento inválido.');
+    return {numero:i.numero,buenos:i.buenos,regulares:i.regulares};
+  });
+  const resuelto=intentos.some(i=>i.buenos===4);
+  if((r.modo==='entrenamiento' && (r.resultado!=='completado'||!resuelto)) ||
+    (r.modo!=='entrenamiento' && r.resultado==='completado') ||
+    (r.modo==='desafioSiete' && (intentos.length>7 || (r.resultado==='victoria'?!resuelto:r.resultado!=='derrota'||resuelto||intentos.length!==7))))throw Error('Resultado incompatible con la modalidad.');
+  // Recalcular la información en vez de confiar en los totales declarados en el archivo.
+  const revision=analizarPartidaTerminada(intentos);
+  if(!revision)throw Error('Las pistas de una partida son incompatibles.');
+  return {id:r.id,fecha:new Date(r.fecha).toISOString(),modo:r.modo,resultado:r.resultado,dificultad:r.dificultad||null,intentos,restantes:revision.restantes,resuelto};
+}
+function firmaRegistroHistorial(r){
+  return JSON.stringify([r.id,r.fecha,r.modo,r.resultado,r.dificultad||null,r.intentos.map(i=>[i.numero,i.buenos,i.regulares]),r.restantes,r.resuelto]);
+}
+function prepararFusionHistorial(registros) {
+  let duplicados=0,conflictos=0;
+  const nuevos=[];
+  for(const r of registros){
+    const existente=LS.getItem(HISTORIAL_PREFIJO+r.id);
+    if(existente===null){nuevos.push(r);continue;}
+    try{
+      if(firmaRegistroHistorial(normalizarRegistroHistorial(JSON.parse(existente)))===firmaRegistroHistorial(r))duplicados++;
+      else conflictos++;
+    }catch{conflictos++;}
+  }
+  return {nuevos,duplicados,conflictos};
+}
+function informarImportacion(texto){document.getElementById('estado-importacion-historial').textContent=texto;}
+function limpiarImportacion(){
+  generacionImportacion++;
+  importacionPendiente=null;
+  document.getElementById('archivo-historial').value='';
+  document.getElementById('confirmar-importacion-historial').hidden=true;
+  document.getElementById('cancelar-importacion-historial').hidden=true;
+}
+document.getElementById('btn-importar-historial').addEventListener('click',()=>document.getElementById('archivo-historial').click());
+document.getElementById('archivo-historial').addEventListener('change',async e=>{
+  const archivo=e.target.files?.[0];
+  limpiarImportacion();
+  const generacion=generacionImportacion;
+  if(!archivo)return;
+  informarImportacion('Validando respaldo…');
+  document.getElementById('cancelar-importacion-historial').hidden=false;
+  try{
+    if(archivo.size>MAX_RESPALDO_BYTES)throw Error('El archivo supera los 5 MB.');
+    const datos=JSON.parse(await archivo.text());
+    if(!datos || datos.version!==1 || !Array.isArray(datos.partidas))throw Error('Formato de respaldo no reconocido (se requiere versión 1).');
+    const unicos=new Map();
+    for(let i=0;i<datos.partidas.length;i++){
+      if(generacion!==generacionImportacion)return;
+      let r;
+      try{r=normalizarRegistroHistorial(datos.partidas[i]);}catch(error){throw Error('Partida '+(i+1)+': '+error.message);}
+      if(unicos.has(r.id) && firmaRegistroHistorial(unicos.get(r.id))!==firmaRegistroHistorial(r))throw Error('El respaldo contiene registros diferentes con el mismo identificador.');
+      unicos.set(r.id,r);
+      if(i%20===19)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    if(generacion!==generacionImportacion)return;
+    const registros=[...unicos.values()];
+    const {nuevos,duplicados,conflictos}=prepararFusionHistorial(registros);
+    importacionPendiente=registros;
+    informarImportacion(nuevos.length+' nuevas · '+duplicados+' ya guardadas · '+conflictos+' en conflicto. '+(conflictos?'Los registros existentes se conservarán. ':'')+(nuevos.length?'Confirmá para importar.':'No hay registros nuevos.'));
+    document.getElementById('confirmar-importacion-historial').hidden=!nuevos.length;
+  }catch(error){
+    if(generacion!==generacionImportacion)return;
+    limpiarImportacion();
+    informarImportacion('No se importó nada. '+(error instanceof SyntaxError?'El archivo no contiene JSON válido.':error.message));
+  }
+});
+document.getElementById('cancelar-importacion-historial').addEventListener('click',()=>{limpiarImportacion();informarImportacion('Importación cancelada.');});
+document.getElementById('dialogo-historial').addEventListener('close',()=>{limpiarImportacion();informarImportacion('');});
+document.getElementById('confirmar-importacion-historial').addEventListener('click',()=>{
+  if(!importacionPendiente)return;
+  const registros=importacionPendiente;
+  limpiarImportacion();
+  let importadas=0,omitidas=0;
+  try{
+    // Revisar nuevamente los identificadores por si cambió el historial entre la vista previa y la confirmación.
+    for(const r of registros){
+      const clave=HISTORIAL_PREFIJO+r.id;
+      if(LS.getItem(clave)!==null){omitidas++;continue;}
+      LS.setItem(clave,JSON.stringify(r));importadas++;
+    }
+    informarImportacion('Importación completada: '+importadas+' nuevas, '+omitidas+' omitidas.');
+  }catch{informarImportacion('No se pudo completar la importación (almacenamiento no disponible o lleno). Se agregaron '+importadas+' partidas; podés reintentar el mismo archivo sin duplicarlas.');}
+  paginaHistorial=0;mostrarHistorialPersonal();
 });
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));

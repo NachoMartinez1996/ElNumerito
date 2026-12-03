@@ -284,3 +284,33 @@ for (const acertar of [false,true]) {
     await expect(page.getByText(acertar?'🏆 ¡Desafío superado!':'Desafío no superado',{exact:true})).toBeVisible();
   });
 }
+
+test('Importar historial: validar, confirmar, deduplicar y filtrar por dificultad', async ({page}) => {
+  await page.goto(url);
+  await page.locator('#btn-historial-personal').click();
+  const r={id:'respaldo-prueba',fecha:'2026-11-20T12:00:00.000Z',modo:'maquina',resultado:'victoria',dificultad:'dificil',intentos:[{numero:'0135',buenos:0,regulares:0},{numero:'8642',buenos:4,regulares:0}],restantes:999,resuelto:false};
+  const cargar=async (partidas:any[])=>page.locator('#archivo-historial').setInputFiles({name:'respaldo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,partidas}))});
+  await cargar([r]);
+  await expect(page.locator('#estado-importacion-historial')).toContainText('1 nuevas');
+  await expect(page.locator('#lista-historial button')).toHaveCount(0);
+  await page.locator('#confirmar-importacion-historial').click();
+  await expect(page.locator('#lista-historial button')).toHaveCount(1);
+  await expect(page.locator('#estado-importacion-historial')).toContainText('1 nuevas');
+  await cargar([r]);
+  await expect(page.locator('#estado-importacion-historial')).toContainText('1 ya guardadas');
+  await expect(page.locator('#confirmar-importacion-historial')).toBeHidden();
+  await cargar([{...r,id:'otro',intentos:[{numero:'1111',buenos:4,regulares:0}]}]);
+  await expect(page.locator('#estado-importacion-historial')).toContainText('No se importó nada');
+  await expect(page.locator('#lista-historial button')).toHaveCount(1);
+  await cargar([{...r,resultado:'empate'}]);
+  await expect(page.locator('#estado-importacion-historial')).toContainText('1 en conflicto');
+  await expect(page.locator('#confirmar-importacion-historial')).toBeHidden();
+  await page.locator('#filtro-historial').selectOption('maquina');
+  await page.locator('#filtro-dificultad-historial').selectOption('facil');
+  await expect(page.locator('#lista-historial button')).toHaveCount(0);
+  await page.locator('#filtro-dificultad-historial').selectOption('dificil');
+  await expect(page.locator('#lista-historial button')).toHaveCount(1);
+  await page.locator('#lista-historial button').click();
+  await expect(page.locator('#revision-historica')).toContainText('5.040 → 1');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('numeritos:historial:v1:respaldo-prueba')!).resuelto)).toBe(true);
+});
