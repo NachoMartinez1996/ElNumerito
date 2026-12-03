@@ -1,4 +1,4 @@
-# Sincronización de historial (4.8.0)
+# Sincronización de historial (4.8.1)
 
 1. En Firebase Authentication habilitar Google, elegir correo de soporte y agregar nachomartinez1996.github.io en dominios autorizados.
 2. Publicar database.transition.rules.json si aún no se verificó el cierre de partidas antiguas; database.rules.json solo después de verificar la migración. Ambas contienen historial_v1 privado.
@@ -7,3 +7,7 @@
 La identidad Google usa una FirebaseApp nombrada separada de la sesión anónima. El respaldo es append-only, privado al UID Google, y contiene registros de partidas terminadas, no secretos aparte ni partidas en curso. Las estadísticas son personales y no certificadas; el cliente puede modificarlas. No constituye un ranking. No se borra la nube al cerrar sesión. La sincronización automática se intenta al terminar/importar partidas, volver a la app o recuperar conexión tras vinculación explícita. La cuenta vinculada no se cambia desde el mismo perfil de navegador para evitar mezclar datos. El modo offline sigue disponible. Para eliminar definitivamente los registros remotos se requiere administración del proyecto por ahora.
 
 El árbitro digital autoritativo no está implementado; partidas_v2 sigue siendo un protocolo de confianza entre participantes. No desplegar reglas definitivas de salas hasta probar ambos clientes.
+
+## Sincronización automática y estado del botón
+
+Cada apertura o recarga solicita una comprobación en segundo plano si hay una cuenta vinculada y no está pausada. También se comprueba al volver a la app, recuperar conexión y aproximadamente cada minuto mientras está visible. El botón muestra Sin cambios y queda desactivado después de una comprobación correcta; vuelve a estar habilitado al detectar registros nuevos, una comprobación pendiente o un error. No hay sesión automática de otra cuenta. El primer vínculo requiere consentimiento. Pausar y cerrar sesión impide la sincronización automática hasta reanudarla explícitamente. Las operaciones de red no bloquean la recuperación de partidas locales.

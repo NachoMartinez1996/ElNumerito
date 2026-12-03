@@ -323,3 +323,42 @@ test('Sincronización opcional: historial disponible sin iniciar Google',async({
   await expect(page.locator('#cuenta-sync-historial')).toContainText('Sin cuenta');
   expect(await page.evaluate(()=>localStorage.getItem('numeritos:sync:uid:v1'))).toBeNull();
 });
+
+test('Sincroniza al recargar, desactiva Sin cambios y recupera nuevos registros', async ({page,context})=>{
+  const remoto:Record<string,string>={};
+  const registro=(id:string)=>({id,fecha:'2026-11-20T12:00:00.000Z',modo:'entrenamiento',resultado:'completado',dificultad:null,intentos:[{numero:'8642',buenos:4,regulares:0}],restantes:1,resuelto:true});
+  let consultas=0;
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, PUT, OPTIONS','access-control-allow-headers':'content-type'};
+  await context.route('https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js',route=>route.fulfill({contentType:'application/javascript',headers,body:"export const getApps=()=>[]; export const initializeApp=(cfg,name)=>({name});"}));
+  await context.route('https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js',route=>route.fulfill({contentType:'application/javascript',headers,body:"const user={uid:'sync-test',email:'test@example.com',getIdToken:async()=> 'test-token'}; export const getAuth=()=>({currentUser:user,authStateReady:async()=>{}}); export const setPersistence=async()=>{}; export const browserLocalPersistence={}; export const onAuthStateChanged=(auth,cb)=>{queueMicrotask(cb);return()=>{};}; export const signInWithPopup=async()=>{}; export const signOut=async(auth)=>{auth.currentUser=null;}; export class GoogleAuthProvider {}"}));
+  await context.route('https://elnumerito-default-rtdb.firebaseio.com/historial_v1/**',async route=>{
+    const request=route.request();
+    if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    if(request.method()==='PUT'){const id=new URL(request.url()).pathname.split('/').pop()!.replace('.json','');remoto[id]=request.postDataJSON();await route.fulfill({json:remoto[id],headers});return;}
+    consultas++;await route.fulfill({json:remoto,headers});
+  });
+  await page.goto(url);
+  await page.evaluate(r=>{localStorage.setItem('numeritos:sync:uid:v1','sync-test');localStorage.setItem('numeritos:historial:v1:'+r.id,JSON.stringify(r));},registro('local-1'));
+  await page.reload();
+  await expect.poll(()=>Object.keys(remoto)).toContain('local-1');
+  await expect(page.locator('#sync-resumen-lobby')).toContainText('Historial sincronizado');
+  await page.locator('#btn-historial-personal').click();
+  await expect(page.locator('#btn-sync-historial')).toHaveText('Sin cambios');
+  await expect(page.locator('#btn-sync-historial')).toBeDisabled();
+  await page.locator('#cerrar-historial').click();
+  remoto['remoto-2']=JSON.stringify(registro('remoto-2'));
+  const anteriores=consultas;
+  await page.reload();
+  await expect.poll(()=>consultas).toBeGreaterThan(anteriores);
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('numeritos:historial:v1:remoto-2'))).not.toBeNull();
+  await page.locator('#btn-historial-personal').click();
+  await expect(page.locator('#btn-sync-historial')).toBeDisabled();
+  await expect(page.locator('#btn-sync-historial')).toHaveText('Sin cambios');
+  await page.locator('#btn-pausar-sync').click();
+  await page.locator('#cerrar-historial').click();
+  const pausadas=consultas;
+  await page.reload();
+  await expect(page.locator('#sync-resumen-lobby')).toContainText('pausada');
+  await page.waitForTimeout(1800);
+  expect(consultas).toBe(pausadas);
+});

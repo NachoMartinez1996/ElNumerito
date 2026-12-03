@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.0';
+import { elegirMinimax } from './minimax.mjs?v=4.8.1';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -976,7 +976,7 @@ function registrarEvolucionHistorial() {
     if(LS.getItem(clave)!==null)return;
     LS.setItem(clave,JSON.stringify({id,fecha:new Date().toISOString(),modo,resultado,dificultad:esPartidaLocal()&&modo!=='entrenamiento'?datosSala.dificultadMaquina||null:null,intentos,restantes:revision.restantes,resuelto:intentos.some(i=>i.buenos===4)}));
     document.getElementById('estado-historial').textContent='';
-    programarSyncHistorial();
+    solicitarSyncHistorial();
   }catch{document.getElementById('estado-historial').textContent='No se pudo guardar el resultado en este dispositivo.';}
 }
 function leerHistorialPersonal() {
@@ -1179,7 +1179,7 @@ document.getElementById('confirmar-importacion-historial').addEventListener('cli
     informarImportacion('Importación completada: '+importadas+' nuevas, '+omitidas+' omitidas.');
   }catch{informarImportacion('No se pudo completar la importación (almacenamiento no disponible o lleno). Se agregaron '+importadas+' partidas; podés reintentar el mismo archivo sin duplicarlas.');}
   paginaHistorial=0;mostrarHistorialPersonal();
-  if(importadas)programarSyncHistorial();
+  if(importadas)solicitarSyncHistorial();
 });
 
 // Identidad separada de la sesión anónima de juego. Sin inicializar Firebase offline.
@@ -1187,6 +1187,20 @@ const SYNC_UID_KEY='numeritos:sync:uid:v1';
 const SYNC_PAUSA_KEY='numeritos:sync:pausa:v1';
 const SYNC_ULTIMA_KEY='numeritos:sync:ultima:v1';
 let syncApi=null,syncInicializando=null,syncOcupado=false,syncTimer=null;
+let syncFirmaConfirmada=null,syncNecesitaComprobar=true,syncHuboError=false,syncRepetir=false;
+const SYNC_INTERVALO=60000;
+// Las partidas son append-only: la firma de IDs detecta nuevas partidas incluso entre pestañas.
+function firmaHistorialLocal(registros=leerHistorialPersonal()){
+  return JSON.stringify(registros.map(r=>r.id).sort());
+}
+function syncPendiente(){
+  return syncNecesitaComprobar||syncHuboError||syncFirmaConfirmada!==firmaHistorialLocal();
+}
+function solicitarSyncHistorial(){
+  syncNecesitaComprobar=true;
+  mostrarCuentaSync();
+  programarSyncHistorial();
+}
 function estadoSync(texto){document.getElementById('estado-sync-historial').textContent=texto;}
 function mostrarCuentaSync(){
   const user=syncApi?.auth.currentUser;
@@ -1196,7 +1210,16 @@ function mostrarCuentaSync(){
   document.getElementById('btn-google-historial').hidden=Boolean(user);
   document.getElementById('btn-sync-historial').hidden=!user;
   document.getElementById('btn-pausar-sync').hidden=!user;
-  for(const id of ['btn-google-historial','btn-sync-historial','btn-pausar-sync'])document.getElementById(id).disabled=syncOcupado||!navigator.onLine;
+  const boton=document.getElementById('btn-sync-historial');
+  const pendiente=syncPendiente();
+  const pausada=LS.getItem(SYNC_PAUSA_KEY)==='1';
+  boton.disabled=!user||syncOcupado||!navigator.onLine||(!pendiente&&!pausada&&vinculada);
+  boton.textContent=syncOcupado?'Sincronizando…':!navigator.onLine?'Sin conexión':pausada?'Reanudar sincronización':!vinculada?'Sincronizar':!pendiente?'Sin cambios':'Sincronizar';
+  for(const id of ['btn-google-historial','btn-pausar-sync'])document.getElementById(id).disabled=syncOcupado||!navigator.onLine;
+  const resumen=document.getElementById('sync-resumen-lobby');
+  resumen.hidden=!vinculada;
+  resumen.textContent=pausada?'☁ Sincronización pausada':!navigator.onLine?'☁ Offline · historial local disponible':syncOcupado?'☁ Sincronizando historial…':!user?'☁ Recuperando sesión de Google…':syncHuboError?'☁ Sincronización pendiente · revisar historial':pendiente?'☁ Historial pendiente de sincronizar':'☁ Historial sincronizado';
+  if(vinculada&&!user&&!syncOcupado&&navigator.onLine&&!pausada&&syncHuboError)resumen.textContent='☁ Revisá la sesión de Google en tu historial';
 }
 async function cargarSyncHistorial(){
   if(!navigator.onLine)throw Error('Sin conexión. Tu historial sigue disponible en este dispositivo.');
@@ -1213,7 +1236,7 @@ async function cargarSyncHistorial(){
     await sesion.authStateReady();
     await auth.setPersistence(sesion,auth.browserLocalPersistence);
     syncApi={auth:sesion,login:auth.signInWithPopup,logout:auth.signOut,provider:auth.GoogleAuthProvider};
-    auth.onAuthStateChanged(sesion,()=>{mostrarCuentaSync();if(sesion.currentUser?.uid===LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')programarSyncHistorial();});
+    auth.onAuthStateChanged(sesion,()=>{mostrarCuentaSync();if(!syncOcupado&&sesion.currentUser?.uid===LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')solicitarSyncHistorial();});
     mostrarCuentaSync();
     return syncApi;
   })().finally(()=>{syncInicializando=null;});
@@ -1235,12 +1258,13 @@ async function peticionHistorial(user,path='',metodo='GET',valor){
 async function sincronizarHistorial(manual=false){
   if(syncOcupado||!navigator.onLine)return;
   if(!manual&&(!LS.getItem(SYNC_UID_KEY)||LS.getItem(SYNC_PAUSA_KEY)==='1'))return;
-  syncOcupado=true;mostrarCuentaSync();
+  clearTimeout(syncTimer);syncTimer=null;
+  syncOcupado=true;syncRepetir=false;syncHuboError=false;mostrarCuentaSync();
   estadoSync('Sincronizando…');
   try{
     const api=await cargarSyncHistorial();
     const user=api.auth.currentUser;
-    if(!user){estadoSync('Iniciá sesión con Google para sincronizar.');return;}
+    if(!user){syncHuboError=true;estadoSync('Iniciá sesión con Google para sincronizar.');return;}
     const uid=LS.getItem(SYNC_UID_KEY);
     if(uid&&uid!==user.uid)throw Error('Este historial pertenece a otra cuenta. Usá esa cuenta o un perfil de navegador separado.');
     if(!uid){
@@ -1262,7 +1286,9 @@ async function sincronizarHistorial(manual=false){
         else if(firmaRegistroHistorial(normalizarRegistroHistorial(JSON.parse(local)))!==firmaRegistroHistorial(r))conflictos++;
       }catch{invalidas++;}
     }
-    for(const registro of leerHistorialPersonal()){
+    const registros=leerHistorialPersonal();
+    const firmaProcesada=firmaHistorialLocal(registros);
+    for(const registro of registros){
       if(api.auth.currentUser?.uid!==user.uid)throw Error('La cuenta cambió.');
       if(Object.hasOwn(nube,registro.id))continue;
       let raw;
@@ -1271,15 +1297,19 @@ async function sincronizarHistorial(manual=false){
       await peticionHistorial(user,registro.id,'PUT',raw);subidas++;
     }
     LS.setItem(SYNC_ULTIMA_KEY,new Date().toISOString());
+    syncFirmaConfirmada=firmaProcesada;
+    syncNecesitaComprobar=false;
+    syncHuboError=Boolean(conflictos||invalidas);
     estadoSync('Sincronizado: '+subidas+' subidas · '+descargadas+' recuperadas'+(conflictos?' · '+conflictos+' conflictos conservados':'')+(invalidas?' · '+invalidas+' registros no válidos omitidos':'')+'.');
     if(document.getElementById('dialogo-historial').open)mostrarHistorialPersonal();
-  }catch(error){estadoSync((error.name==='AbortError'?'La conexión tardó demasiado.':error.message||'No se pudo sincronizar.')+' Tu historial local se conserva.');}
-  finally{syncOcupado=false;mostrarCuentaSync();}
+  }catch(error){syncHuboError=true;estadoSync((error.name==='AbortError'?'La conexión tardó demasiado.':error.message||'No se pudo sincronizar.')+' Tu historial local se conserva.');}
+  finally{syncOcupado=false;mostrarCuentaSync();if(syncRepetir){syncRepetir=false;programarSyncHistorial();}}
 }
 function programarSyncHistorial(){
   if(!navigator.onLine||!LS.getItem(SYNC_UID_KEY)||LS.getItem(SYNC_PAUSA_KEY)==='1')return;
+  if(syncOcupado){syncRepetir=true;return;}
   clearTimeout(syncTimer);
-  syncTimer=setTimeout(()=>{if(syncOcupado){programarSyncHistorial();return;}void sincronizarHistorial();},1500);
+  syncTimer=setTimeout(()=>{syncTimer=null;if(syncOcupado){syncRepetir=true;return;}void sincronizarHistorial();},1500);
 }
 document.getElementById('btn-google-historial').addEventListener('click',async()=>{
   if(syncOcupado||!navigator.onLine)return;
@@ -1287,7 +1317,8 @@ document.getElementById('btn-google-historial').addEventListener('click',async()
   try{
     const api=await cargarSyncHistorial();
     if(!api.auth.currentUser)await api.login(api.auth,new api.provider());
-    estadoSync('Cuenta conectada. Elegí Sincronizar para combinar tus registros.');
+    syncNecesitaComprobar=true;
+    estadoSync(LS.getItem(SYNC_UID_KEY)?'Cuenta conectada. Sincronización lista para reanudar.':'Cuenta conectada. Elegí Sincronizar para combinar tus registros.');
   }catch(error){estadoSync('No se pudo iniciar sesión con Google: '+(error.code||error.message));}
   finally{syncOcupado=false;mostrarCuentaSync();}
 });
@@ -1298,14 +1329,25 @@ document.getElementById('btn-pausar-sync').addEventListener('click',async()=>{
   try{if(syncApi)await syncApi.logout(syncApi.auth);}catch{}
   estadoSync('Sincronización pausada. Los registros locales y remotos se conservan.');mostrarCuentaSync();
 });
-window.addEventListener('online',()=>{mostrarCuentaSync();programarSyncHistorial();});
-window.addEventListener('offline',()=>{mostrarCuentaSync();estadoSync('Sin conexión. Tu historial sigue disponible.');});
-window.addEventListener('focus',()=>{if(Date.now()-Date.parse(LS.getItem(SYNC_ULTIMA_KEY)||'1970-01-01')>60000)programarSyncHistorial();});
+window.addEventListener('online',solicitarSyncHistorial);
+window.addEventListener('offline',()=>{syncNecesitaComprobar=true;mostrarCuentaSync();estadoSync('Sin conexión. Tu historial sigue disponible.');});
+function revisarSyncAlVolver(){
+  mostrarCuentaSync();
+  if(document.visibilityState==='visible'&&!syncOcupado&&Date.now()-Date.parse(LS.getItem(SYNC_ULTIMA_KEY)||'1970-01-01')>=SYNC_INTERVALO)solicitarSyncHistorial();
+}
+window.addEventListener('focus',revisarSyncAlVolver);
+window.addEventListener('pageshow',e=>{if(e.persisted)solicitarSyncHistorial();});
+document.addEventListener('visibilitychange',revisarSyncAlVolver);
+window.addEventListener('storage',e=>{if(e.key?.startsWith(HISTORIAL_PREFIJO))solicitarSyncHistorial();});
+setInterval(revisarSyncAlVolver,SYNC_INTERVALO);
 document.getElementById('btn-historial-personal').addEventListener('click',()=>{
   mostrarCuentaSync();
-  if(navigator.onLine&&LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')void cargarSyncHistorial().then(programarSyncHistorial).catch(()=>{});
+  if(navigator.onLine&&!syncOcupado&&LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1'&&syncPendiente())programarSyncHistorial();
 });
-if(LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')programarSyncHistorial();
+// F5, reapertura normal o PWA instalada: recuperar la sesión persistente y consultar la nube.
+// No se espera a Firebase para mostrar el juego ni para recuperar partidas offline.
+mostrarCuentaSync();
+if(LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')solicitarSyncHistorial();
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));
   const presencia = {};

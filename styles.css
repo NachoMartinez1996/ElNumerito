@@ -353,3 +353,6 @@ select option { background: #14142b; color: #fff; }
 #estado-importacion-historial {overflow-wrap:anywhere;color:#b9e6eb;}
 
 #estado-sync-historial,#cuenta-sync-historial {overflow-wrap:anywhere;color:#b9e6eb;}
+
+.sync-resumen-lobby {font-size:.78rem;text-align:center;color:#b9e6eb;margin:8px 0;}
+#btn-sync-historial:disabled {opacity:.55;cursor:default;}
