@@ -156,3 +156,32 @@ test('Entrenador no disponible en modo máquina', async ({page}) => {
   await page.locator('#btn-jugar-maquina').click();
   await expect(page.locator('#entrenador-logico')).toBeHidden();
 });
+
+test('Análisis solo después de terminar: reducción exacta y comparación de jugadas', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[{numero:'0135',buenos:0,regulares:0},{numero:'0135',buenos:0,regulares:0}]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'8642',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#analisis-final')).toBeHidden();
+  for (const [i,d] of [...'8642'].entries()) await page.locator('#intento-inputs input').nth(i).fill(d);
+  await page.locator('#btn-enviar-intento').click();
+  await page.locator('#btn-analizar-partida').click();
+  await expect(page.locator('#analisis-final')).toBeVisible();
+  await expect(page.locator('#entrenador-logico')).toBeHidden();
+  await expect(page.locator('#resumen-analisis-final')).toContainText('Jugadas sin nueva información: 1');
+  const filas=page.locator('#filas-analisis-final li');
+  await expect(filas).toHaveCount(3);
+  await expect(filas.nth(0)).toContainText('5.040 → 360');
+  await expect(filas.nth(1)).toContainText('360 → 360');
+  await expect(filas.nth(2)).toContainText('360 → 1');
+  await filas.nth(1).locator('button').click();
+  await expect(page.locator('#detalle-analisis-final')).toContainText('Repetiste un intento');
+});

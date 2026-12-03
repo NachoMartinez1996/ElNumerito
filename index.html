@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.3.0" />
+  <link rel="stylesheet" href="styles.css?v=4.4.0" />
   <title>Numeritos</title>
 </head>
 <body>
@@ -138,6 +138,13 @@
           <p id="texto-pista-logica" role="status" aria-live="polite">Pedí una pista cuando la necesites.</p>
           <button id="btn-usar-sugerencia" class="btn-mini" type="button" hidden>Usar sugerencia</button>
         </details>
+        <details id="analisis-final" class="entrenador-logico" hidden>
+          <summary>📊 Análisis de partida</summary>
+          <p class="entrenador-intro">Revisá tus decisiones después de competir. Se analiza solo tu historial, no el número secreto.</p>
+          <p id="resumen-analisis-final"></p>
+          <ol id="filas-analisis-final"></ol>
+          <p id="detalle-analisis-final" role="status" aria-live="polite"></p>
+        </details>
         <div class="input-intento" id="input-intento-container">
           <p class="turno-aviso" id="aviso-turno-propio"></p>
           <div class="digitos-inputs" id="intento-inputs">
@@ -177,6 +184,7 @@
       <p id="resultado-detalle"></p>
       <p id="resultado-secretos"></p>
       <button id="btn-ver-partida" class="btn-secondary">Ver partida</button>
+      <button id="btn-analizar-partida" class="btn-secondary" type="button">📊 Analizar partida</button>
       <button id="btn-revancha" class="btn-primary">🔄 Revancha</button>
       <button id="btn-salir" class="btn-secondary">Salir</button>
     </div>
@@ -201,7 +209,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.3.0"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.3.0</p>
+  <script type="module" src="app.js?v=4.4.0"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.4.0</p>
 </body>
 </html>

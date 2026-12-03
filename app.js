@@ -737,6 +737,98 @@ document.getElementById('btn-usar-sugerencia').addEventListener('click',()=>{
   sugerenciaEntrenador = null;
 });
 
+// Análisis retrospectivo: solo historial propio, sin acceso al secreto ni al rival.
+let firmaAnalisisFinal = null;
+let revisionFinal = null;
+function analizarPartidaTerminada(intentos) {
+  let candidatos = obtenerNumerosPosibles();
+  const filas = [];
+  const usados = new Set();
+  for (const intento of intentos) {
+    const {numero,buenos,regulares} = intento;
+    if (validarDigitosUnicos(numero) || !Number.isInteger(buenos) || !Number.isInteger(regulares) || buenos < 0 || regulares < 0 || buenos + regulares > 4) return null;
+    const antes = candidatos;
+    const compatible = antes.includes(numero);
+    const repetido = usados.has(numero);
+    candidatos = antes.filter(n => {
+      const r = calcularBuenosRegulares(n,numero);
+      return r.buenos === buenos && r.regulares === regulares;
+    });
+    if (!candidatos.length) return null;
+    const bits = Math.log2(antes.length/candidatos.length);
+    filas.push({numero,buenos,regulares,antes:antes.length,despues:candidatos.length,bits,compatible,repetido});
+    usados.add(numero);
+  }
+  return {filas, restantes:candidatos.length};
+}
+function actualizarAnalisisFinal() {
+  const panel = document.getElementById('analisis-final');
+  const activo = datosSala?.estado === 'terminado';
+  panel.hidden = !activo;
+  if (!activo) {
+    panel.open = false;
+    firmaAnalisisFinal = null;
+    revisionFinal = null;
+    document.getElementById('resumen-analisis-final').textContent = '';
+    document.getElementById('filas-analisis-final').replaceChildren();
+    document.getElementById('detalle-analisis-final').textContent = '';
+    return;
+  }
+  const intentos = obtenerIntentos(datosSala,miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
+  const firma = JSON.stringify([miSala,miRol,intentos]);
+  if (firma === firmaAnalisisFinal) return;
+  firmaAnalisisFinal = firma;
+  revisionFinal = analizarPartidaTerminada(intentos);
+  const resumen = document.getElementById('resumen-analisis-final');
+  const lista = document.getElementById('filas-analisis-final');
+  const detalle = document.getElementById('detalle-analisis-final');
+  lista.replaceChildren();
+  detalle.textContent = 'Seleccioná una jugada para comparar su valor informativo con una alternativa.';
+  if (!revisionFinal) { resumen.textContent = 'El historial contiene pistas incompatibles; no se puede analizar de forma fiable.'; return; }
+  const {filas,restantes} = revisionFinal;
+  if (!filas.length) {resumen.textContent = 'No realizaste intentos en esta partida.';return;}
+  const mejor = filas.reduce((a,b)=>b.bits>a.bits?b:a);
+  const redundantes = filas.filter(f=>f.antes===f.despues && f.buenos!==4).length;
+  resumen.textContent = 'De 5.040 combinaciones a '+restantes.toLocaleString('es-AR')+'. Eliminaste '+((1-restantes/5040)*100).toLocaleString('es-AR',{maximumFractionDigits:2})+' %. '+(mejor.bits>0?'Mayor reducción relativa: '+mejor.numero+' (eliminó '+((1-mejor.despues/mejor.antes)*100).toLocaleString('es-AR',{maximumFractionDigits:1})+' % de las opciones de ese momento). ':'')+'Jugadas sin nueva información: '+redundantes+'.';
+  filas.forEach((fila,i)=>{
+    const li = document.createElement('li');
+    const boton = document.createElement('button');
+    boton.type='button'; boton.className='revision-jugada';
+    const etiqueta = fila.buenos===4?'Solución encontrada':fila.antes===fila.despues?'Sin información nueva':fila.compatible?'Candidato compatible':'Jugada exploratoria';
+    const titulo=document.createElement('strong');titulo.textContent=(i+1)+'. '+fila.numero+' · '+fila.buenos+' B / '+fila.regulares+' R';
+    const texto=document.createElement('span');texto.textContent=fila.antes.toLocaleString('es-AR')+' → '+fila.despues.toLocaleString('es-AR')+' · '+etiqueta;
+    const barra=document.createElement('progress');barra.max=fila.antes;barra.value=fila.antes-fila.despues;barra.setAttribute('aria-label','Proporción eliminada');
+    boton.append(titulo,texto,barra);
+    boton.addEventListener('click',()=>explicarJugadaFinal(i,firma));
+    li.append(boton);lista.append(li);
+  });
+}
+function explicarJugadaFinal(i,firma) {
+  if (datosSala?.estado!=='terminado' || firma!==firmaAnalisisFinal || !revisionFinal?.filas[i]) return;
+  const fila=revisionFinal.filas[i];
+  const previos=obtenerIntentos(datosSala,miRol).slice(0,i).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
+  const candidatos=obtenerCandidatosPorPistas(previos);
+  const grupos=new Uint16Array(25);
+  for(const n of candidatos) {const r=calcularBuenosRegulares(n,fila.numero);grupos[r.buenos*5+r.regulares]++;}
+  const esperado=grupos.reduce((a,n)=>a+n*n,0)/candidatos.length;
+  const alternativa=sugerirIntentoInformativo(previos,candidatos);
+  const fmt=n=>n.toLocaleString('es-AR',{maximumFractionDigits:2});
+  let texto='Tu intento redujo las posibilidades de '+fmt(fila.antes)+' a '+fmt(fila.despues)+' ('+fmt(fila.bits)+' bits de información). Antes de jugar, su promedio esperado era '+fmt(esperado)+' posibilidades, suponiendo que todas fueran igualmente probables. ';
+  if(fila.repetido) texto+='Repetiste un intento: las mismas pistas no aportan información nueva. ';
+  else if(!fila.compatible) texto+='No podía ser la solución, pero una jugada exploratoria puede ser útil. ';
+  if(alternativa && alternativa.esperado+1e-9<esperado) texto+='Una alternativa evaluada era '+alternativa.numero+', con '+fmt(alternativa.esperado)+' posibilidades esperadas. No garantiza acertar ni es necesariamente óptima.';
+  else texto+='No se encontró una alternativa con menor promedio esperado entre las opciones evaluadas.';
+  document.getElementById('detalle-analisis-final').textContent=texto;
+}
+document.getElementById('btn-analizar-partida').addEventListener('click',()=>{
+  if(datosSala?.estado!=='terminado')return;
+  revisandoPartidaTerminada=true;
+  overlayResultado.classList.add('oculto');
+  if(esModoLegendario()) {leyendaRevisionActivada=true;renderizarJuego();}
+  actualizarAnalisisFinal();
+  const panel=document.getElementById('analisis-final');
+  panel.open=true;panel.querySelector('summary').focus();panel.scrollIntoView({block:'nearest'});
+});
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));
   const presencia = {};
@@ -1350,6 +1442,7 @@ function renderizarJuego() {
   const entrenamiento = esModoEntrenamiento();
   const legendario = esModoLegendario();
   actualizarEntrenador();
+  actualizarAnalisisFinal();
 
   document.getElementById('ronda-badge').textContent = entrenamiento ? 'Entrenando' : `Ronda ${ronda}`;
   btnVerResultado.classList.toggle('oculto', estado !== 'terminado');
@@ -1685,6 +1778,7 @@ function resetearApp() {
   limpiarDescartesActuales();
   datosSala = null;
   actualizarEntrenador();
+  actualizarAnalisisFinal();
   miSala = null;
   miRol = null;
   LS.removeItem('salaId');
