@@ -329,3 +329,14 @@ select option { background: #14142b; color: #fff; }
 .revision-jugada span {font-size:.75rem;color:#b4c9dd;}
 .revision-jugada progress {width:100%;height:8px;accent-color:#78dbe8;}
 .revision-jugada:focus-visible {outline:2px solid #78dbe8;outline-offset:2px;}
+
+#dialogo-historial {width:min(94vw,620px);max-height:88dvh;overflow:auto;margin:auto;padding:18px;background:#151c2b;color:#e8f4ff;border:1px solid #35485c;border-radius:16px;}
+#dialogo-historial::backdrop {background:#050916c9;}
+#dialogo-historial h2,#dialogo-historial h3 {margin:10px 0;font-size:1rem;}
+#dialogo-historial p,#grafico-historial {font-size:.83rem;line-height:1.5;margin:8px 0;}
+.historial-encabezado {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+#filtro-historial {width:100%;margin:6px 0 12px;}
+.stats-grupo {background:#203047;border-radius:10px;padding:10px;margin:8px 0;}
+#lista-historial,#revision-historica {display:grid;gap:7px;margin:10px 0;}
+.historial-barra {display:grid;grid-template-columns:60px 1fr;align-items:center;gap:8px;margin:4px 0;}
+.historial-barra progress {width:100%;accent-color:#78dbe8;}

@@ -153,6 +153,7 @@ function recordarSalaOnline(codigo, rol, nombre) {
   LS.setItem('onlineProtocol', '2');
   LS.setItem('onlineUid', onlineUid);
   guardarSesionOnline();
+  iniciarRegistroOnline();
   limpiarDescartesActuales();
   mostrarPantalla('config');
   document.getElementById('sala-id-config').textContent = codigo;
@@ -298,6 +299,7 @@ async function descifrarPartidaLocal(registro, storageKey) {
 function guardarPartidaLocal() {
   const storageKey = clavesPartidaLocal[datosSala?.modo];
   if (!datosSala?.local || !storageKey) return Promise.resolve();
+  if (!datosSala.idHistorial) datosSala.idHistorial = generarId();
   const partida = JSON.parse(JSON.stringify(datosSala));
   const epoca = epocaGuardado;
   colaGuardado = colaGuardado.then(async () => {
@@ -322,7 +324,9 @@ async function cargarPartidaLocal() {
       const partida = registro.version === 1 ? await descifrarPartidaLocal(registro, storageKey) : registro;
       if (!esPartidaLocal(partida) || clavesPartidaLocal[partida.modo] !== storageKey) continue;
       // Migración sin borrar el original hasta disponer de una copia cifrada.
-      if (registro.version !== 1) {
+      const sinIdHistorial = !partida.idHistorial;
+      if (sinIdHistorial) partida.idHistorial = generarId();
+      if (registro.version !== 1 || sinIdHistorial) {
         try { LS.setItem(storageKey, await cifrarPartidaLocal(partida, storageKey)); }
         catch { avisoGuardado('No se pudo cifrar una partida anterior. El guardado original se conservó.'); }
       }
@@ -828,6 +832,146 @@ document.getElementById('btn-analizar-partida').addEventListener('click',()=>{
   actualizarAnalisisFinal();
   const panel=document.getElementById('analisis-final');
   panel.open=true;panel.querySelector('summary').focus();panel.scrollIntoView({block:'nearest'});
+});
+// Archivo personal: resultados locales, sin nombres de rivales ni secretos separados.
+const HISTORIAL_PREFIJO = 'numeritos:historial:v1:';
+const SEGUIMIENTO_PREFIJO = 'numeritos:seguimiento:v1:';
+const MODOS_HISTORIAL = {entrenamiento:'Entrenamiento',maquina:'Máquina',online:'Multijugador',legendarioLocal:'Legendario · Máquina',legendarioOnline:'Legendario · Online'};
+let paginaHistorial=0;
+const TAM_PAGINA_HISTORIAL=10;
+function claveSeguimientoOnline() {
+  return SEGUIMIENTO_PREFIJO+LS.getItem('onlineUid')+':'+miSala+':'+miRol;
+}
+function iniciarRegistroOnline() {
+  try { LS.setItem(claveSeguimientoOnline(),JSON.stringify({id:generarId(),terminado:false})); } catch {}
+}
+function identificarRegistroOnline(terminado,firma) {
+  const clave=claveSeguimientoOnline();
+  let seguimiento;
+  try {seguimiento=JSON.parse(LS.getItem(clave)||'null');} catch {}
+  if(!seguimiento || (seguimiento.terminado && (!terminado || (firma && seguimiento.firma && firma!==seguimiento.firma)))) seguimiento={id:generarId(),terminado:false};
+  if(terminado){seguimiento.terminado=true;seguimiento.firma=firma;}
+  LS.setItem(clave,JSON.stringify(seguimiento));
+  return seguimiento.id;
+}
+function registrarEvolucionHistorial() {
+  if(!datosSala || !miRol)return;
+  try {
+    const terminado=datosSala.estado==='terminado';
+    if(!terminado) {
+      if(!esPartidaLocal() && onlineUid) identificarRegistroOnline(false,null);
+      return;
+    }
+    const intentos=obtenerIntentos(datosSala,miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
+    const revision=analizarPartidaTerminada(intentos);
+    if(!revision)return;
+    const modo=esModoEntrenamiento()?'entrenamiento':esModoMaquina()?'maquina':esModoLegendario()?(esPartidaLocal()?'legendarioLocal':'legendarioOnline'):'online';
+    const resultado=modo==='entrenamiento'?'completado':datosSala.ganador===miRol?'victoria':datosSala.ganador==='empate'?'empate':'derrota';
+    const firma=JSON.stringify([resultado,intentos,datosSala.ronda]);
+    const id=esPartidaLocal()?datosSala.idHistorial:identificarRegistroOnline(true,firma);
+    if(!id)return;
+    const clave=HISTORIAL_PREFIJO+id;
+    if(LS.getItem(clave)!==null)return;
+    LS.setItem(clave,JSON.stringify({id,fecha:new Date().toISOString(),modo,resultado,dificultad:esPartidaLocal()&&modo!=='entrenamiento'?datosSala.dificultadMaquina||null:null,intentos,restantes:revision.restantes,resuelto:intentos.some(i=>i.buenos===4)}));
+    document.getElementById('estado-historial').textContent='';
+  }catch{document.getElementById('estado-historial').textContent='No se pudo guardar el resultado en este dispositivo.';}
+}
+function leerHistorialPersonal() {
+  const registros=[];
+  for(let i=0;i<LS.length;i++){
+    const clave=LS.key(i);
+    if(!clave?.startsWith(HISTORIAL_PREFIJO))continue;
+    try{
+      const r=JSON.parse(LS.getItem(clave));
+      if(r && Object.hasOwn(MODOS_HISTORIAL,r.modo) && ['completado','victoria','derrota','empate'].includes(r.resultado) && Array.isArray(r.intentos) && Number.isFinite(Date.parse(r.fecha)))registros.push(r);
+    }catch{}
+  }
+  return registros.sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id.localeCompare(a.id));
+}
+const formatoHistorial=n=>n.toLocaleString('es-AR',{maximumFractionDigits:1});
+const ETIQUETAS_RESULTADO={completado:'Completado',victoria:'Victoria',derrota:'Derrota',empate:'Empate'};
+function mostrarHistorialPersonal(){
+  const filtro=document.getElementById('filtro-historial').value;
+  const todos=leerHistorialPersonal();
+  const registros=todos.filter(r=>filtro==='todos'||r.modo===filtro);
+  const stats=document.getElementById('estadisticas-historial');
+  const lista=document.getElementById('lista-historial');
+  const grafico=document.getElementById('grafico-historial');
+  const detalle=document.getElementById('revision-historica');
+  detalle.hidden=true;detalle.replaceChildren();
+  stats.replaceChildren();lista.replaceChildren();grafico.replaceChildren();
+  // Las estadísticas nunca promedian entrenamiento con competición.
+  for(const grupo of [registros.filter(r=>r.modo==='entrenamiento'),registros.filter(r=>r.modo!=='entrenamiento')]){
+    if(!grupo.length)continue;
+    const entreno=grupo[0].modo==='entrenamiento';
+    const resueltos=grupo.filter(r=>r.resuelto);
+    const promedio=resueltos.length?resueltos.reduce((n,r)=>n+r.intentos.length,0)/resueltos.length:null;
+    const mejor=resueltos.length?Math.min(...resueltos.map(r=>r.intentos.length)):null;
+    const victorias=grupo.filter(r=>r.resultado==='victoria').length;
+    const empates=grupo.filter(r=>r.resultado==='empate').length;
+    const derrotas=grupo.filter(r=>r.resultado==='derrota').length;
+    const section=document.createElement('section');section.className='stats-grupo';
+    const titulo=document.createElement('h3');titulo.textContent=entreno?'Entrenamiento (ayudas opcionales)':'Competición';
+    const resumen=document.createElement('p');resumen.textContent=grupo.length+' partidas · '+(entreno?'Completadas: '+grupo.length:victorias+' victorias · '+empates+' empates · '+derrotas+' derrotas · '+formatoHistorial(victorias/grupo.length*100)+' % victorias');
+    const rendimiento=document.createElement('p');rendimiento.textContent=promedio===null?'Aún no descubriste un número en este grupo.':'Promedio al resolver: '+formatoHistorial(promedio)+' intentos · Mejor marca: '+mejor;
+    section.append(titulo,resumen,rendimiento);stats.append(section);
+  }
+  if(!registros.length)stats.textContent='Todavía no hay partidas terminadas en esta selección.';
+  const comparables=filtro!=='todos'?registros.filter(r=>r.resuelto).slice(0,10).reverse():[];
+  if(comparables.length){
+    const max=Math.max(...comparables.map(r=>r.intentos.length),1);
+    const titulo=document.createElement('h3');titulo.textContent='Últimas '+comparables.length+' partidas resueltas · intentos (menos es mejor)';grafico.append(titulo);
+    comparables.forEach((r,i)=>{
+      const fila=document.createElement('div');fila.className='historial-barra';
+      const etiqueta=document.createElement('span');etiqueta.textContent=(i+1)+'. '+r.intentos.length;
+      const barra=document.createElement('progress');barra.max=max;barra.value=r.intentos.length;barra.setAttribute('aria-label',r.intentos.length+' intentos');fila.append(etiqueta,barra);grafico.append(fila);
+    });
+  }else grafico.textContent=filtro==='todos'?'Elegí un modo para ver su evolución de intentos.':'Todavía no hay partidas resueltas para graficar.';
+  const paginas=Math.max(1,Math.ceil(registros.length/TAM_PAGINA_HISTORIAL));
+  paginaHistorial=Math.min(paginaHistorial,paginas-1);
+  registros.slice(paginaHistorial*TAM_PAGINA_HISTORIAL,(paginaHistorial+1)*TAM_PAGINA_HISTORIAL).forEach(r=>{
+    const boton=document.createElement('button');boton.type='button';boton.className='revision-jugada';
+    const titulo=document.createElement('strong');titulo.textContent=MODOS_HISTORIAL[r.modo]+' · '+ETIQUETAS_RESULTADO[r.resultado];
+    const texto=document.createElement('span');texto.textContent=new Date(r.fecha).toLocaleString('es-AR')+' · '+r.intentos.length+' intentos'+(r.dificultad?' · '+r.dificultad:'');
+    boton.append(titulo,texto);boton.addEventListener('click',()=>revisarHistorialPersonal(r));lista.append(boton);
+  });
+  document.getElementById('pagina-historial').textContent=(paginaHistorial+1)+' / '+paginas;
+  document.getElementById('historial-anterior').disabled=paginaHistorial===0;
+  document.getElementById('historial-siguiente').disabled=paginaHistorial+1>=paginas;
+}
+function revisarHistorialPersonal(r) {
+  const panel=document.getElementById('revision-historica');panel.replaceChildren();panel.hidden=false;
+  const titulo=document.createElement('h3');titulo.textContent=MODOS_HISTORIAL[r.modo]+' · '+ETIQUETAS_RESULTADO[r.resultado];panel.append(titulo);
+  const revision=analizarPartidaTerminada(r.intentos);
+  if(!revision){panel.append('Historial incompatible.');return;}
+  const resumen=document.createElement('p');resumen.textContent='5.040 → '+revision.restantes.toLocaleString('es-AR')+' posibilidades · '+formatoHistorial(Math.log2(5040/revision.restantes))+' bits de información.';panel.append(resumen);
+  const detalle=document.createElement('p');detalle.setAttribute('role','status');detalle.textContent='Seleccioná un intento para revisar su estrategia.';
+  revision.filas.forEach((f,i)=>{
+    const boton=document.createElement('button');boton.type='button';boton.className='revision-jugada';boton.textContent=(i+1)+'. '+f.numero+' · '+f.buenos+' B / '+f.regulares+' R · '+f.antes.toLocaleString('es-AR')+' → '+f.despues.toLocaleString('es-AR')+(f.antes===f.despues?' · Sin información nueva':'');
+    boton.addEventListener('click',()=>{
+      const previos=r.intentos.slice(0,i);
+      const candidatos=obtenerCandidatosPorPistas(previos);
+      const alternativa=sugerirIntentoInformativo(previos,candidatos);
+      const grupos=new Uint16Array(25);
+      for(const n of candidatos){const v=calcularBuenosRegulares(n,f.numero);grupos[v.buenos*5+v.regulares]++;}
+      const esperado=grupos.reduce((a,n)=>a+n*n,0)/candidatos.length;
+      detalle.textContent='Información obtenida: '+formatoHistorial(f.bits)+' bits. Promedio esperado antes de jugar: '+formatoHistorial(esperado)+' posibilidades. '+(alternativa&&alternativa.esperado+1e-9<esperado?'Alternativa evaluada: '+alternativa.numero+' ('+formatoHistorial(alternativa.esperado)+' posibilidades esperadas).':'No se encontró una alternativa más informativa entre las evaluadas.');
+    });
+    panel.append(boton);
+  });
+  panel.append(detalle);panel.scrollIntoView({block:'nearest'});
+}
+document.getElementById('btn-historial-personal').addEventListener('click',()=>{
+  if(!pantallas.lobby.classList.contains('activa'))return;
+  paginaHistorial=0;mostrarHistorialPersonal();document.getElementById('dialogo-historial').showModal();
+});
+document.getElementById('cerrar-historial').addEventListener('click',()=>document.getElementById('dialogo-historial').close());
+document.getElementById('filtro-historial').addEventListener('change',()=>{paginaHistorial=0;mostrarHistorialPersonal();});
+document.getElementById('historial-anterior').addEventListener('click',()=>{paginaHistorial=Math.max(0,paginaHistorial-1);mostrarHistorialPersonal();});
+document.getElementById('historial-siguiente').addEventListener('click',()=>{paginaHistorial++;mostrarHistorialPersonal();});
+document.getElementById('btn-exportar-historial').addEventListener('click',()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,partidas:leerHistorialPersonal()},null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='numeritos-historial.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));
@@ -1361,6 +1505,7 @@ window.addEventListener('offline', () => {
 
 function manejarCambioEstado() {
   const estado = datosSala.estado;
+  registrarEvolucionHistorial();
   document.getElementById('sala-id-config').textContent = miSala;
   document.getElementById('sala-id-juego').textContent = miSala;
 
@@ -1621,6 +1766,7 @@ function mostrarResultadoFinal(forzar = false) {
 
     if (entrenamiento) {
       const nuevoSecreto = generarNumeroSecreto();
+      datosSala.idHistorial = generarId();
       datosSala.estado = 'jugando';
       datosSala.ronda = 1;
       datosSala.ganador = null;
@@ -1638,6 +1784,7 @@ function mostrarResultadoFinal(forzar = false) {
       leyendaRevisionActivada = false;
       if (esPartidaLocal()) {
         const nuevoSecreto = generarNumeroSecreto();
+        datosSala.idHistorial = generarId();
         datosSala.estado = 'jugando';
         datosSala.ronda = 1;
         datosSala.ganador = null;
@@ -1697,6 +1844,7 @@ function mostrarResultadoFinal(forzar = false) {
     botTurnoEnProceso = false;
 
     if (esPartidaLocal()) {
+      datosSala.idHistorial = generarId();
       await aplicarCambiosLocales(cambios);
     } else {
       const firebase = await cargarFirebase().catch(() => null);

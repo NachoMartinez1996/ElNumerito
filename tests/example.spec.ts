@@ -185,3 +185,37 @@ test('Análisis solo después de terminar: reducción exacta y comparación de j
   await filas.nth(1).locator('button').click();
   await expect(page.locator('#detalle-analisis-final')).toContainText('Repetiste un intento');
 });
+
+test('Historial: guarda una partida terminada una sola vez y permite revisarla', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[{numero:'0135',buenos:0,regulares:0}]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'8642',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
+  for (const [i,d] of [...'8642'].entries()) await page.locator('#intento-inputs input').nth(i).fill(d);
+  await page.locator('#btn-enviar-intento').click();
+  await expect(page.locator('#resultado-titulo')).toContainText('Acertaste');
+  await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('numeritos:historial:v1:')).length)).toBe(1);
+  await page.reload();
+  await expect(page.locator('#resultado-titulo')).toContainText('Acertaste');
+  await page.locator('#btn-salir').click();
+  await page.locator('#btn-historial-personal').click();
+  await expect(page.locator('#dialogo-historial')).toBeVisible();
+  await expect(page.locator('#lista-historial button')).toHaveCount(1);
+  await expect(page.locator('#estadisticas-historial')).toContainText('Promedio al resolver: 2 intentos');
+  await page.locator('#filtro-historial').selectOption('entrenamiento');
+  await expect(page.locator('#grafico-historial progress')).toHaveCount(1);
+  await page.locator('#lista-historial button').click();
+  await expect(page.locator('#revision-historica')).toContainText('5.040 → 1');
+  await page.locator('#filtro-historial').selectOption('maquina');
+  await expect(page.locator('#lista-historial button')).toHaveCount(0);
+  await page.locator('#cerrar-historial').click();
+});

@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.4.0" />
+  <link rel="stylesheet" href="styles.css?v=4.5.0" />
   <title>Numeritos</title>
 </head>
 <body>
@@ -73,9 +73,25 @@
       </div>
       <p id="error-lobby" class="error-msg"></p>
     </div>
+    <button id="btn-historial-personal" class="btn-secondary" type="button">📊 Mi historial y estadísticas</button>
+    <p id="estado-historial" role="status" class="error-msg"></p>
     <p id="offline-aviso" class="offline-aviso" role="status">Preparando juego sin conexión...</p>
     <p class="info-pie">Compartí el código con un amigo o jugá contra la máquina.</p>
   </main>
+
+  <dialog id="dialogo-historial" aria-labelledby="titulo-historial">
+    <div class="historial-encabezado"><h2 id="titulo-historial">Mi historial</h2><button id="cerrar-historial" class="btn-mini" type="button">Cerrar</button></div>
+    <p class="entrenador-intro">Partidas terminadas registradas en este dispositivo. Las ayudas de entrenamiento no cuentan como competición.</p>
+    <label for="filtro-historial">Modalidad</label>
+    <select id="filtro-historial"><option value="todos">Todas</option><option value="entrenamiento">Entrenamiento</option><option value="maquina">Máquina</option><option value="online">Multijugador</option><option value="legendarioLocal">Legendario · Máquina</option><option value="legendarioOnline">Legendario · Online</option></select>
+    <div id="estadisticas-historial"></div>
+    <div id="grafico-historial"></div>
+    <h3>Partidas registradas</h3>
+    <div id="lista-historial"></div>
+    <div class="historial-encabezado"><button id="historial-anterior" class="btn-mini" type="button">Anterior</button><span id="pagina-historial"></span><button id="historial-siguiente" class="btn-mini" type="button">Siguiente</button></div>
+    <section id="revision-historica" hidden></section>
+    <button id="btn-exportar-historial" class="btn-secondary" type="button">Exportar historial (JSON)</button>
+  </dialog>
 
   <!-- Pantalla de Configuración (número secreto) -->
   <main id="pantalla-config" class="pantalla">
@@ -209,7 +225,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.4.0"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.4.0</p>
+  <script type="module" src="app.js?v=4.5.0"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.5.0</p>
 </body>
 </html>
