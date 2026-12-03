@@ -439,7 +439,7 @@ function gestionarActualizaciones(registro) {
   boton.addEventListener('click', async () => {
     const waiting = registro.waiting;
     if (!waiting || !navigator.onLine || aplicando) return;
-    if (miSala && !confirm('La aplicación se recargará para actualizarse. ¿Actualizar ahora? Podés hacerlo al terminar la partida.')) return;
+    if (miSala && !await window.PWADialogs.confirm('La aplicación se recargará para actualizarse. ¿Actualizar ahora? Podés hacerlo al terminar la partida.')) return;
     aplicando = true;
     boton.disabled = true;
     boton.textContent = 'Actualizando…';
@@ -1298,7 +1298,7 @@ async function sincronizarHistorial(manual=false){
     const uid=LS.getItem(SYNC_UID_KEY);
     if(uid&&uid!==user.uid)throw Error('Este historial pertenece a otra cuenta. Usá esa cuenta o un perfil de navegador separado.');
     if(!uid){
-      if(!manual||!confirm('¿Vincular el historial local a esta cuenta Google y combinarlo con sus partidas guardadas en la nube?')){estadoSync('No se vinculó el historial.');return;}
+      if(!manual||!await window.PWADialogs.confirm('¿Vincular el historial local a esta cuenta Google y combinarlo con sus partidas guardadas en la nube?')){estadoSync('No se vinculó el historial.');return;}
       LS.setItem(SYNC_UID_KEY,user.uid);
     }
     if(manual)LS.removeItem(SYNC_PAUSA_KEY);
@@ -1647,7 +1647,7 @@ document.getElementById('btn-listo').addEventListener('click', async () => {
 // ===== Abandonar =====
 async function abandonarPartidaActual() {
   if (reconectando) {
-    if (confirm('¿Abandonar la sesión en este dispositivo? La sala remota no se borrará mientras no haya conexión.')) resetearApp();
+    if (await window.PWADialogs.confirm('¿Abandonar la sesión en este dispositivo? La sala remota no se borrará mientras no haya conexión.')) resetearApp();
     return;
   }
   if (!datosSala) { resetearApp(); return; }
@@ -1908,8 +1908,8 @@ async function iniciarEscuchaSala(salaId) {
     mostrarReconectando(errorOnline(error, 'No se pudo recuperar la sala. Reintentá cuando vuelva la conexión.'));
   });
 }
-document.getElementById('btn-salir-reconexion').addEventListener('click', () => {
-  if (confirm('¿Volver al inicio y olvidar esta sesión en el dispositivo? La sala remota no se borrará.')) resetearApp();
+document.getElementById('btn-salir-reconexion').addEventListener('click', async () => {
+  if (await window.PWADialogs.confirm('¿Volver al inicio y olvidar esta sesión en el dispositivo? La sala remota no se borrará.')) resetearApp();
 });
 window.addEventListener('online', () => {
   if (miSala && LS.getItem('onlineProtocol') === '2' && reconectando) void iniciarEscuchaSala(miSala);
