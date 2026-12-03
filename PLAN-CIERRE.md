@@ -2,7 +2,8 @@
 
 ## 1. Sincronización y experiencia de uso
 - [x] Historial privado por UID Google, importación/exportación y deduplicación.
-- [x] Sincronización automática al abrir, F5, reconectar y volver a una pestaña visible; botón desactivado al estar al día (v4.8.1, pendiente de CI).
+- [x] Sincronización automática al abrir, F5, reconectar y volver a una pestaña visible; botón desactivado al estar al día (v4.8.1, CI superada).
+- [x] Restauración de sesión Google independiente de la vinculación al abrir o F5 (v4.8.2, pendiente de CI).
 - [ ] Comprobar con la misma cuenta en dos dispositivos, recuperar una partida creada offline y verificar pausa de sincronización.
 - [ ] Si aparecen conflictos, conservar ambas copias y documentar una resolución; no sobrescribir automáticamente.
 

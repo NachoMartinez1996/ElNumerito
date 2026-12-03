@@ -11,3 +11,7 @@ El árbitro digital autoritativo no está implementado; partidas_v2 sigue siendo
 ## Sincronización automática y estado del botón
 
 Cada apertura o recarga solicita una comprobación en segundo plano si hay una cuenta vinculada y no está pausada. También se comprueba al volver a la app, recuperar conexión y aproximadamente cada minuto mientras está visible. El botón muestra Sin cambios y queda desactivado después de una comprobación correcta; vuelve a estar habilitado al detectar registros nuevos, una comprobación pendiente o un error. No hay sesión automática de otra cuenta. El primer vínculo requiere consentimiento. Pausar y cerrar sesión impide la sincronización automática hasta reanudarla explícitamente. Las operaciones de red no bloquean la recuperación de partidas locales.
+
+## v4.8.2: restauración independiente de Google
+
+Al arrancar online se inicializa la identidad Google aunque aún no haya UID de historial vinculado. Se recupera la sesión persistida de Firebase, como en Lumina, sin abrir ventanas de acceso automáticamente. Si ya hay vínculo y coincide el UID, la sincronización arranca sola. Si todavía no hay vínculo, se conserva la sesión y se solicita consentimiento una sola vez. Si el usuario cerró sesión o el navegador eliminó la sesión, no se fuerza la autenticación; deberá reconectar explícitamente. Si falla la persistencia local, se intenta persistencia de sesión y se informa de la limitación. Nunca se bloquea la partida offline.

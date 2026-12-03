@@ -362,3 +362,29 @@ test('Sincroniza al recargar, desactiva Sin cambios y recupera nuevos registros'
   await page.waitForTimeout(1800);
   expect(consultas).toBe(pausadas);
 });
+
+test('Recupera cuenta Google persistida aunque el historial aún no esté vinculado',async({page,context})=>{
+  const headers={'access-control-allow-origin':'*'};
+  await context.route('https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js',route=>route.fulfill({contentType:'application/javascript',headers,body:"export const getApps=()=>[]; export const initializeApp=(cfg,name)=>({name});"}));
+  await context.route('https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js',route=>route.fulfill({contentType:'application/javascript',headers,body:"const user={uid:'sync-test',email:'test@example.com',getIdToken:async()=> 'test-token'}; export const getAuth=()=>({currentUser:localStorage.getItem('mock-google-session')?user:null,authStateReady:async()=>{}}); export const setPersistence=async()=>{}; export const browserLocalPersistence={}; export const onAuthStateChanged=(auth,cb)=>{queueMicrotask(cb);return()=>{};}; export const signInWithPopup=async(auth)=>{localStorage.setItem('mock-google-session','1');auth.currentUser=user;}; export const signOut=async(auth)=>{localStorage.removeItem('mock-google-session');auth.currentUser=null;}; export class GoogleAuthProvider {}"}));
+  let consultas=0;
+  await context.route('https://elnumerito-default-rtdb.firebaseio.com/historial_v1/**',route=>{consultas++;return route.fulfill({json:null,headers});});
+  await page.goto(url);
+  await page.locator('#btn-historial-personal').click();
+  await page.locator('#btn-google-historial').click();
+  await expect(page.locator('#cuenta-sync-historial')).toContainText('test@example.com');
+  await page.reload();
+  // No se abre el historial ni se pulsa el botón de Google para restaurar identidad.
+  await expect(page.locator('#sync-resumen-lobby')).toContainText('Google conectado');
+  await page.locator('#btn-historial-personal').click();
+  await expect(page.locator('#cuenta-sync-historial')).toContainText('test@example.com');
+  await expect(page.locator('#btn-google-historial')).toBeHidden();
+  await expect(page.locator('#btn-sync-historial')).toBeEnabled();
+  expect(await page.evaluate(()=>localStorage.getItem('numeritos:sync:uid:v1'))).toBeNull();
+  expect(consultas).toBe(0);
+  await page.locator('#btn-pausar-sync').click();
+  await page.reload();
+  await page.locator('#btn-historial-personal').click();
+  await expect(page.locator('#btn-google-historial')).toBeVisible();
+  expect(consultas).toBe(0);
+});
