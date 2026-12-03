@@ -114,31 +114,108 @@ function esModoLegendario(sala = datosSala) {
   return sala?.modo === 'legendario';
 }
 
-function guardarPartidaLocal() {
-  if (!datosSala) return;
-  if (datosSala.modo === 'maquina') {
-    LS.setItem(LOCAL_MACHINE_KEY, JSON.stringify(datosSala));
-  } else if (datosSala.modo === 'entrenamiento') {
-    LS.setItem(ENTRENAMIENTO_KEY, JSON.stringify(datosSala));
-  } else if (datosSala.modo === 'legendario') {
-    LS.setItem(LEGENDARIO_KEY, JSON.stringify(datosSala));
-  }
+// Protección de almacenamiento local: no es una frontera de seguridad contra
+// el dueño del navegador. El juego sigue siendo completamente offline.
+const clavesPartidaLocal = {
+  maquina: LOCAL_MACHINE_KEY, entrenamiento: ENTRENAMIENTO_KEY, legendario: LEGENDARIO_KEY
+};
+let claveLocalPromise = null;
+let colaGuardado = Promise.resolve();
+let epocaGuardado = 0;
+
+function avisoGuardado(mensaje) {
+  const el = document.getElementById('aviso-guardado-local');
+  el.textContent = mensaje;
+  el.hidden = !mensaje;
 }
 
-function cargarPartidaLocal() {
-  try {
-    const guardada = JSON.parse(LS.getItem(LOCAL_MACHINE_KEY) || 'null');
-    if (esPartidaLocal(guardada)) return guardada;
-  } catch {}
-  try {
-    const guardada = JSON.parse(LS.getItem(ENTRENAMIENTO_KEY) || 'null');
-    if (esPartidaLocal(guardada)) return guardada;
-  } catch {}
-  try {
-    const guardada = JSON.parse(LS.getItem(LEGENDARIO_KEY) || 'null');
-    if (esPartidaLocal(guardada)) return guardada;
-  } catch {}
-  return null;
+function abrirBovedaLocal() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('elnumerito-boveda-local-v1', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('claves');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Almacenamiento bloqueado'));
+  });
+}
+
+function obtenerClaveLocal() {
+  if (claveLocalPromise) return claveLocalPromise;
+  claveLocalPromise = (async () => {
+    if (!globalThis.crypto?.subtle || !globalThis.indexedDB) throw new Error('Almacenamiento cifrado no disponible');
+    const boveda = await abrirBovedaLocal();
+    try {
+      // La transacción de escritura selecciona una única clave incluso entre pestañas.
+      const candidata = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      return await new Promise((resolve, reject) => {
+        const tx = boveda.transaction('claves', 'readwrite');
+        const store = tx.objectStore('claves');
+        let clave;
+        const req = store.get('partidas');
+        req.onsuccess = () => {
+          clave = req.result || candidata;
+          if (!req.result) store.put(clave, 'partidas');
+        };
+        tx.oncomplete = () => resolve(clave);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('Transacción cancelada'));
+      });
+    } finally { boveda.close(); }
+  })().catch(error => { claveLocalPromise = null; throw error; });
+  return claveLocalPromise;
+}
+
+async function cifrarPartidaLocal(partida, storageKey) {
+  const clave = await obtenerClaveLocal();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const contenido = new TextEncoder().encode(JSON.stringify(partida));
+  const cifrado = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(storageKey) }, clave, contenido);
+  return JSON.stringify({ version: 1, iv: Array.from(iv), cifrado: Array.from(new Uint8Array(cifrado)) });
+}
+
+async function descifrarPartidaLocal(registro, storageKey) {
+  const clave = await obtenerClaveLocal();
+  const datos = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Uint8Array.from(registro.iv), additionalData: new TextEncoder().encode(storageKey) }, clave, Uint8Array.from(registro.cifrado));
+  return JSON.parse(new TextDecoder().decode(datos));
+}
+
+function guardarPartidaLocal() {
+  const storageKey = clavesPartidaLocal[datosSala?.modo];
+  if (!datosSala?.local || !storageKey) return Promise.resolve();
+  const partida = JSON.parse(JSON.stringify(datosSala));
+  const epoca = epocaGuardado;
+  colaGuardado = colaGuardado.then(async () => {
+    if (epoca !== epocaGuardado) return;
+    const cifrado = await cifrarPartidaLocal(partida, storageKey);
+    if (epoca !== epocaGuardado) return;
+    LS.setItem(storageKey, cifrado);
+    avisoGuardado('');
+  }).catch(() => {
+    if (epoca === epocaGuardado) avisoGuardado('No se pudo guardar la partida de forma cifrada. Podés seguir jugando, pero no cierres la aplicación si querés conservarla.');
+  });
+  return colaGuardado;
+}
+
+async function cargarPartidaLocal() {
+  const seleccion = { [LOCAL_SALA_ID]: LOCAL_MACHINE_KEY, [ENTRENAMIENTO_SALA_ID]: ENTRENAMIENTO_KEY, [LEGENDARIO_SALA_ID]: LEGENDARIO_KEY }[miSala];
+  let activa = null;
+  for (const storageKey of Object.values(clavesPartidaLocal)) {
+    try {
+      const registro = JSON.parse(LS.getItem(storageKey) || 'null');
+      if (!registro) continue;
+      const partida = registro.version === 1 ? await descifrarPartidaLocal(registro, storageKey) : registro;
+      if (!esPartidaLocal(partida) || clavesPartidaLocal[partida.modo] !== storageKey) continue;
+      // Migración sin borrar el original hasta disponer de una copia cifrada.
+      if (registro.version !== 1) {
+        try { LS.setItem(storageKey, await cifrarPartidaLocal(partida, storageKey)); }
+        catch { avisoGuardado('No se pudo cifrar una partida anterior. El guardado original se conservó.'); }
+      }
+      if (storageKey === seleccion) activa = partida;
+    } catch {
+      avisoGuardado('No se pudo recuperar una partida guardada. No se borraron los datos originales.');
+    }
+  }
+  return activa;
 }
 
 function aplicarCambioAnidado(obj, ruta, valor) {
@@ -151,10 +228,11 @@ function aplicarCambioAnidado(obj, ruta, valor) {
   actual[partes[partes.length - 1]] = valor;
 }
 
-function aplicarCambiosLocales(cambios) {
+async function aplicarCambiosLocales(cambios) {
   Object.entries(cambios).forEach(([ruta, valor]) => aplicarCambioAnidado(datosSala, ruta, valor));
-  guardarPartidaLocal();
+  const guardado = guardarPartidaLocal();
   manejarCambioEstado();
+  await guardado;
 }
 
 function actualizarAvisoOffline(estado = {}) {
@@ -337,7 +415,11 @@ function elegirAleatorio(lista) {
 }
 
 function generarNumeroSecreto() {
-  return elegirAleatorio(obtenerNumerosPosibles());
+  const numeros = obtenerNumerosPosibles();
+  const limite = Math.floor(0x100000000 / numeros.length) * numeros.length;
+  const muestra = new Uint32Array(1);
+  do { crypto.getRandomValues(muestra); } while (muestra[0] >= limite);
+  return numeros[muestra[0] % numeros.length];
 }
 
 function obtenerNumeroAleatorioNoUsado(usados) {
@@ -514,7 +596,7 @@ document.getElementById('btn-jugar-maquina').addEventListener('click', async () 
       listo: true
     }
   };
-  guardarPartidaLocal();
+  await guardarPartidaLocal();
 
   mostrarPantalla('config');
   document.getElementById('sala-id-config').textContent = salaId;
@@ -522,7 +604,7 @@ document.getElementById('btn-jugar-maquina').addEventListener('click', async () 
   manejarCambioEstado();
 });
 
-document.getElementById('btn-entrenar').addEventListener('click', () => {
+document.getElementById('btn-entrenar').addEventListener('click', async () => {
   const nombre = document.getElementById('nombre-entrenar').value.trim();
   if (!nombre) return mostrarError('error-lobby', 'Poné tu nombre.');
 
@@ -545,13 +627,13 @@ document.getElementById('btn-entrenar').addEventListener('click', () => {
     jugador_1: { id: jugadorId, nombre, secreto: null, intentos: [] },
     jugador_2: { id: 'sistema', nombre: 'Sistema', secreto: generarNumeroSecreto(), intentos: [], listo: true }
   };
-  guardarPartidaLocal();
+  await guardarPartidaLocal();
   mostrarPantalla('juego');
   manejarCambioEstado();
 });
 
 // Modo Legendario (local contra máquina)
-document.getElementById('btn-legendario-maquina').addEventListener('click', () => {
+document.getElementById('btn-legendario-maquina').addEventListener('click', async () => {
   const nombre = document.getElementById('nombre-legendario').value.trim();
   const dificultad = document.getElementById('dificultad-legendario').value;
   if (!nombre) return mostrarError('error-lobby', 'Poné tu nombre.');
@@ -585,7 +667,7 @@ document.getElementById('btn-legendario-maquina').addEventListener('click', () =
       listo: true
     }
   };
-  guardarPartidaLocal();
+  await guardarPartidaLocal();
   mostrarPantalla('juego');
   manejarCambioEstado();
 });
@@ -643,11 +725,11 @@ document.getElementById('btn-confirmar-secreto').addEventListener('click', async
       datosSala[miRol].listo = true;
       datosSala.estado = 'jugando';
       datosSala.turno = 'jugador_1';
-      guardarPartidaLocal();
+      await guardarPartidaLocal();
       manejarCambioEstado();
       return;
     }
-    aplicarCambiosLocales({
+    await aplicarCambiosLocales({
       [`${miRol}/secreto`]: digitos,
       [`${miRol}/listo`]: false
     });
@@ -668,7 +750,7 @@ document.getElementById('btn-listo').addEventListener('click', async () => {
       datosSala.estado = 'jugando';
       datosSala.turno = 'jugador_1';
     }
-    guardarPartidaLocal();
+    await guardarPartidaLocal();
     manejarCambioEstado();
     return;
   }
@@ -822,7 +904,7 @@ async function registrarIntento(rol, digitos) {
   }
 
   if (esPartidaLocal()) {
-    aplicarCambiosLocales(cambios);
+    await aplicarCambiosLocales(cambios);
   } else {
     const { update } = firebase;
     await update(salaRef, cambios);
@@ -926,6 +1008,7 @@ function manejarCambioEstado() {
   document.getElementById('sala-id-juego').textContent = miSala;
 
   if (estado !== 'terminado') {
+    document.getElementById('resultado-secretos').textContent = '';
     revisandoPartidaTerminada = false;
     overlayResultado.classList.add('oculto');
   }
@@ -1101,6 +1184,7 @@ function renderizarJuego() {
 }
 
 function mostrarResultadoFinal(forzar = false) {
+  if (!datosSala || datosSala.estado !== 'terminado') return;
   if (revisandoPartidaTerminada && !forzar) return;
 
   const ganador = datosSala.ganador;
@@ -1170,6 +1254,7 @@ function mostrarResultadoFinal(forzar = false) {
   document.getElementById('btn-revancha').onclick = async () => {
     revisandoPartidaTerminada = false;
     overlay.classList.add('oculto');
+    secretos.textContent = '';
 
     if (entrenamiento) {
       const nuevoSecreto = generarNumeroSecreto();
@@ -1178,7 +1263,7 @@ function mostrarResultadoFinal(forzar = false) {
       datosSala.ganador = null;
       datosSala.jugador_1.intentos = [];
       datosSala.jugador_2.secreto = nuevoSecreto;
-      guardarPartidaLocal();
+      await guardarPartidaLocal();
       limpiarInputs('intento-inputs');
       limpiarDescartesActuales();
       mostrarPantalla('juego');
@@ -1196,7 +1281,7 @@ function mostrarResultadoFinal(forzar = false) {
         datosSala.secretoComun = nuevoSecreto;
         datosSala.jugador_1.intentos = [];
         datosSala.jugador_2.intentos = [];
-        guardarPartidaLocal();
+        await guardarPartidaLocal();
         limpiarInputs('intento-inputs');
         limpiarDescartesActuales();
         mostrarPantalla('juego');
@@ -1249,7 +1334,7 @@ function mostrarResultadoFinal(forzar = false) {
     botTurnoEnProceso = false;
 
     if (esPartidaLocal()) {
-      aplicarCambiosLocales(cambios);
+      await aplicarCambiosLocales(cambios);
     } else {
       const firebase = await cargarFirebase().catch(() => null);
       if (!firebase) return mostrarError('error-intento', 'Necesitás conexión para pedir revancha online.');
@@ -1314,6 +1399,9 @@ document.addEventListener('keydown', (e) => {
 
 // ===== Reset =====
 function resetearApp() {
+  epocaGuardado++;
+  document.getElementById('resultado-secretos').textContent = '';
+  avisoGuardado('');
   if (listenerSala) { listenerSala(); listenerSala = null; }
   if (botTimer) clearTimeout(botTimer);
   botTimer = null;
@@ -1346,13 +1434,15 @@ function resetearApp() {
 // ===== Reconexión al cargar =====
 prepararJuegoOffline();
 
-const partidaLocal = cargarPartidaLocal();
+pantallas.lobby.inert = true;
+const partidaLocal = await cargarPartidaLocal();
+pantallas.lobby.inert = false;
 if (miSala === ENTRENAMIENTO_SALA_ID && miRol && miNombre && partidaLocal && partidaLocal.modo === 'entrenamiento') {
   document.getElementById('nombre-entrenar').value = miNombre;
   datosSala = partidaLocal;
   mostrarPantalla('juego');
   manejarCambioEstado();
-} else if (miSala === LOCAL_SALA_ID && miRol && miNombre && partidaLocal) {
+} else if (miSala === LOCAL_SALA_ID && miRol && miNombre && partidaLocal?.modo === 'maquina') {
   document.getElementById('nombre-maquina').value = miNombre;
   datosSala = partidaLocal;
   mostrarPantalla(partidaLocal.estado === 'jugando' || partidaLocal.estado === 'ultima_chance' || partidaLocal.estado === 'terminado' ? 'juego' : 'config');
@@ -1362,6 +1452,9 @@ if (miSala === ENTRENAMIENTO_SALA_ID && miRol && miNombre && partidaLocal && par
   datosSala = partidaLocal;
   mostrarPantalla('juego');
   manejarCambioEstado();
+} else if ([LOCAL_SALA_ID, ENTRENAMIENTO_SALA_ID, LEGENDARIO_SALA_ID].includes(miSala)) {
+  // Una partida local no recuperable jamás debe convertirse en una consulta a Firebase.
+  mostrarPantalla('lobby');
 } else if (miSala && miRol && miNombre) {
   document.getElementById('nombre-crear').value = miNombre;
   document.getElementById('nombre-unirse').value = miNombre;
