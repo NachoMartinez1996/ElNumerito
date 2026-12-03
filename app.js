@@ -12,6 +12,10 @@ const firebaseConfig = {
 
 let db = null;
 let firebaseApi = null;
+let firebasePromise = null;
+let onlineUid = null;
+const ONLINE_PATH = 'partidas_v2';
+let operacionLobby = false;
 
 // ===== Estado Local =====
 const LS = window.localStorage;
@@ -68,7 +72,7 @@ function generarId() {
 function generarCodigoSala() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
-  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  for (const byte of crypto.getRandomValues(new Uint8Array(6))) code += chars[byte % chars.length];
   return code;
 }
 function mostrarPantalla(nombre) {
@@ -81,24 +85,84 @@ function mostrarError(elId, msg) {
 }
 
 async function cargarFirebase() {
-  if (firebaseApi) return firebaseApi;
   if (!navigator.onLine) throw new Error('Sin conexión para partidas online.');
+  if (firebaseApi) return firebaseApi;
+  if (firebasePromise) return firebasePromise;
+  firebasePromise = (async () => {
+    const [appModule, databaseModule, authModule] = await Promise.all([
+      import('https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/12.14.0/firebase-database.js'),
+      import('https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js')
+    ]);
+    const app = appModule.getApps().length ? appModule.getApp() : appModule.initializeApp(firebaseConfig);
+    const auth = authModule.getAuth(app);
+    await auth.authStateReady();
+    const user = auth.currentUser || (await authModule.signInAnonymously(auth)).user;
+    onlineUid = user.uid;
+    db = databaseModule.getDatabase(app);
+    firebaseApi = {
+      ref: databaseModule.ref, set: databaseModule.set, update: databaseModule.update,
+      onValue: databaseModule.onValue, get: databaseModule.get, runTransaction: databaseModule.runTransaction
+    };
+    return firebaseApi;
+  })().finally(() => { firebasePromise = null; });
+  return firebasePromise;
+}
 
-  const [{ initializeApp }, databaseModule] = await Promise.all([
-    import('https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js'),
-    import('https://www.gstatic.com/firebasejs/12.14.0/firebase-database.js')
-  ]);
+function rutaSala(codigo = miSala) {
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(codigo || '')) throw new Error('Código de sala inválido');
+  return `${ONLINE_PATH}/${codigo}`;
+}
 
-  const app = initializeApp(firebaseConfig);
-  db = databaseModule.getDatabase(app);
-  firebaseApi = {
-    ref: databaseModule.ref,
-    set: databaseModule.set,
-    update: databaseModule.update,
-    onValue: databaseModule.onValue,
-    get: databaseModule.get
-  };
-  return firebaseApi;
+function errorOnline(error, fallback) {
+  if (error?.code === 'auth/operation-not-allowed') return 'El acceso anónimo todavía no está habilitado en Firebase.';
+  if (/permission.denied/i.test(error?.code || error?.message || '')) return 'No tenés permiso para esta sala, no existe o está ocupada.';
+  return fallback;
+}
+
+async function operarLobby(tarea) {
+  if (operacionLobby) return;
+  operacionLobby = true;
+  const botones = ['btn-crear','btn-unirse','btn-legendario-amigo','btn-jugar-maquina','btn-entrenar','btn-legendario-maquina'].map(id => document.getElementById(id));
+  botones.forEach(el => el.disabled = true);
+  try { await tarea(); }
+  catch (error) { mostrarError('error-lobby', errorOnline(error, 'No se pudo conectar a la sala. Revisá tu conexión e intentá nuevamente.')); }
+  finally { operacionLobby = false; botones.forEach(el => el.disabled = false); }
+}
+
+function recordarSalaOnline(codigo, rol, nombre) {
+  miNombre = nombre; miRol = rol; miSala = codigo;
+  datosSala = null;
+  LS.setItem('nombre', nombre);
+  LS.setItem('rol', rol);
+  LS.setItem('salaId', codigo);
+  LS.setItem('onlineProtocol', '2');
+  LS.setItem('onlineUid', onlineUid);
+  limpiarDescartesActuales();
+  mostrarPantalla('config');
+  document.getElementById('sala-id-config').textContent = codigo;
+  document.getElementById('estado-sala-config').textContent = 'Conectando con la sala…';
+}
+
+async function crearSalaOnline(nombre, legendario = false) {
+  const { ref, set } = await cargarFirebase();
+  for (let intento = 0; intento < 3; intento++) {
+    const codigo = generarCodigoSala();
+    const sala = {
+      estado: 'esperando', creadorId: onlineUid, turno: 'jugador_1', ronda: 1,
+      jugador_1: { id: onlineUid, nombre, conectado: true, listo: false },
+      jugador_2: { nombre: '', conectado: false, listo: false },
+      ...(legendario ? { modo: 'legendario', secretoComun: generarNumeroSecreto() } : {})
+    };
+    try { await set(ref(db, rutaSala(codigo)), sala); }
+    catch (error) {
+      if (intento < 2 && /permission.denied/i.test(error?.code || error?.message || '')) continue;
+      throw error;
+    }
+    recordarSalaOnline(codigo, 'jugador_1', nombre);
+    await iniciarEscuchaSala(codigo);
+    return;
+  }
 }
 
 function esPartidaLocal(sala = datosSala) {
@@ -499,67 +563,20 @@ document.getElementById('tab-legendario').addEventListener('click', () => activa
 document.getElementById('btn-crear').addEventListener('click', async () => {
   const nombre = document.getElementById('nombre-crear').value.trim();
   if (!nombre) return mostrarError('error-lobby', 'Poné tu nombre.');
-  const firebase = await cargarFirebase().catch(() => null);
-  if (!firebase) return mostrarError('error-lobby', 'Necesitás conexión para crear una sala.');
-  const { ref, set } = firebase;
-  const salaId = generarCodigoSala();
-  miNombre = nombre;
-  miRol = 'jugador_1';
-  miSala = salaId;
-  LS.setItem('nombre', nombre);
-  LS.setItem('rol', miRol);
-  LS.setItem('salaId', salaId);
-  limpiarDescartesActuales();
-
-  const salaRef = ref(db, `partidas/${salaId}`);
-  await set(salaRef, {
-    estado: 'esperando',
-    creadorId: jugadorId,
-    turno: 'jugador_1',
-    ronda: 1,
-    ganador: null,
-    jugador_1: { id: jugadorId, nombre, secreto: null, intentos: [], conectado: true, listo: false },
-    jugador_2: { id: null, nombre: '', secreto: null, intentos: [], conectado: false, listo: false }
-  });
-  iniciarEscuchaSala(salaId);
-  mostrarPantalla('config');
-  document.getElementById('sala-id-config').textContent = salaId;
-  document.getElementById('estado-sala-config').textContent = 'Esperando oponente...';
+  await operarLobby(() => crearSalaOnline(nombre));
 });
 
 document.getElementById('btn-unirse').addEventListener('click', async () => {
   const nombre = document.getElementById('nombre-unirse').value.trim();
   const codigo = document.getElementById('codigo-sala').value.trim().toUpperCase();
   if (!nombre) return mostrarError('error-lobby', 'Poné tu nombre.');
-  if (!codigo) return mostrarError('error-lobby', 'Ingresá el código de sala.');
-
-  const firebase = await cargarFirebase().catch(() => null);
-  if (!firebase) return mostrarError('error-lobby', 'Necesitás conexión para unirte a una sala.');
-  const { ref, get, update } = firebase;
-
-  const salaRef = ref(db, `partidas/${codigo}`);
-  const snap = await get(salaRef);
-  if (!snap.exists()) return mostrarError('error-lobby', 'Sala no encontrada.');
-  const data = snap.val();
-  if (data.estado !== 'esperando') return mostrarError('error-lobby', 'Esta sala ya está en juego o llena.');
-  if (data.jugador_1.id === jugadorId) return mostrarError('error-lobby', 'No podés unirte a tu propia sala.');
-
-  miNombre = nombre;
-  miRol = 'jugador_2';
-  miSala = codigo;
-  LS.setItem('nombre', nombre);
-  LS.setItem('rol', miRol);
-  LS.setItem('salaId', codigo);
-  limpiarDescartesActuales();
-
-  await update(salaRef, {
-    'jugador_2': { id: jugadorId, nombre, secreto: null, intentos: [], conectado: true, listo: false },
-    estado: 'configurando'
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(codigo)) return mostrarError('error-lobby', 'Ingresá un código de sala de 6 caracteres.');
+  await operarLobby(async () => {
+    const { ref, set } = await cargarFirebase();
+    await set(ref(db, rutaSala(codigo) + '/jugador_2'), { id: onlineUid, nombre, conectado: true, listo: false });
+    recordarSalaOnline(codigo, 'jugador_2', nombre);
+    await iniciarEscuchaSala(codigo);
   });
-  iniciarEscuchaSala(codigo);
-  mostrarPantalla('config');
-  document.getElementById('sala-id-config').textContent = codigo;
-  document.getElementById('estado-sala-config').textContent = '¡Oponente conectado!';
 });
 
 document.getElementById('btn-jugar-maquina').addEventListener('click', async () => {
@@ -676,37 +693,8 @@ document.getElementById('btn-legendario-maquina').addEventListener('click', asyn
 document.getElementById('btn-legendario-amigo').addEventListener('click', async () => {
   const nombre = document.getElementById('nombre-legendario').value.trim();
   if (!nombre) return mostrarError('error-lobby', 'Poné tu nombre.');
-  const firebase = await cargarFirebase().catch(() => null);
-  if (!firebase) return mostrarError('error-lobby', 'Necesitás conexión para crear una sala legendaria.');
-
-  const { ref, set } = firebase;
-  const salaId = generarCodigoSala();
   leyendaRevisionActivada = false;
-  miNombre = nombre;
-  miRol = 'jugador_1';
-  miSala = salaId;
-  LS.setItem('nombre', nombre);
-  LS.setItem('rol', miRol);
-  LS.setItem('salaId', salaId);
-  limpiarDescartesActuales();
-
-  const secretoComun = generarNumeroSecreto();
-  const salaRef = ref(db, `partidas/${salaId}`);
-  await set(salaRef, {
-    estado: 'esperando',
-    modo: 'legendario',
-    creadorId: jugadorId,
-    turno: 'jugador_1',
-    ronda: 1,
-    ganador: null,
-    secretoComun,
-    jugador_1: { id: jugadorId, nombre, intentos: [], conectado: true, listo: false },
-    jugador_2: { id: null, nombre: '', intentos: [], conectado: false, listo: false }
-  });
-  iniciarEscuchaSala(salaId);
-  mostrarPantalla('config');
-  document.getElementById('sala-id-config').textContent = salaId;
-  document.getElementById('estado-sala-config').textContent = 'Sala legendaria. Esperando oponente...';
+  await operarLobby(() => crearSalaOnline(nombre, true));
 });
 
 // ===== Ayuda =====
@@ -715,6 +703,8 @@ btnCerrarAyuda.addEventListener('click', () => overlayAyuda.classList.add('ocult
 
 // ===== Configuración del número secreto (con auto‑listo para máquina) =====
 document.getElementById('btn-confirmar-secreto').addEventListener('click', async () => {
+  if (!datosSala) return mostrarError('error-secreto', 'Esperá a que se conecte la sala.');
+  if (!esPartidaLocal() && (datosSala.modo === 'legendario' || datosSala.estado !== 'configurando' && datosSala.estado !== 'esperando')) return;
   const digitos = obtenerDigitosDeInputs('secreto-inputs');
   const error = validarDigitosUnicos(digitos);
   if (error) return mostrarError('error-secreto', error);
@@ -739,11 +729,12 @@ document.getElementById('btn-confirmar-secreto').addEventListener('click', async
   const firebase = await cargarFirebase().catch(() => null);
   if (!firebase) return mostrarError('error-secreto', 'Necesitás conexión para jugar online.');
   const { ref, update } = firebase;
-  await update(ref(db, `partidas/${miSala}/${miRol}`), { secreto: digitos, listo: false });
+  await update(ref(db, rutaSala() + '/' + miRol), { secreto: digitos, listo: false });
 });
 
 // ===== Botón "Listo" (solo para partidas humanas) =====
 document.getElementById('btn-listo').addEventListener('click', async () => {
+  if (!datosSala || !['esperando', 'configurando'].includes(datosSala.estado)) return;
   if (esPartidaLocal()) {
     datosSala[miRol].listo = true;
     if (datosSala.jugador_1.listo && datosSala.jugador_2.listo) {
@@ -758,17 +749,18 @@ document.getElementById('btn-listo').addEventListener('click', async () => {
   const firebase = await cargarFirebase().catch(() => null);
   if (!firebase) return mostrarError('error-secreto', 'Necesitás conexión para jugar online.');
   const { ref, update, get } = firebase;
-  await update(ref(db, `partidas/${miSala}/${miRol}`), { listo: true });
+  await update(ref(db, rutaSala() + '/' + miRol), { listo: true });
 
-  const snap1 = await get(ref(db, `partidas/${miSala}/jugador_1/listo`));
-  const snap2 = await get(ref(db, `partidas/${miSala}/jugador_2/listo`));
+  const snap1 = await get(ref(db, rutaSala() + '/jugador_1/listo'));
+  const snap2 = await get(ref(db, rutaSala() + '/jugador_2/listo'));
   if (snap1.val() && snap2.val()) {
-    await update(ref(db, `partidas/${miSala}`), { estado: 'jugando', turno: 'jugador_1' });
+    await update(ref(db, rutaSala()), { estado: 'jugando', turno: 'jugador_1' });
   }
 });
 
 // ===== Abandonar =====
 async function abandonarPartidaActual() {
+  if (!datosSala) { resetearApp(); return; }
   if (esPartidaLocal()) {
     LS.removeItem(LOCAL_MACHINE_KEY);
     LS.removeItem(ENTRENAMIENTO_KEY);
@@ -784,9 +776,9 @@ async function abandonarPartidaActual() {
   }
   const { ref, set, update } = firebase;
   if (miRol === 'jugador_1') {
-    await set(ref(db, `partidas/${miSala}`), null);
+    await set(ref(db, rutaSala()), null);
   } else {
-    await update(ref(db, `partidas/${miSala}`), {
+    await update(ref(db, rutaSala()), {
       estado: 'esperando',
       'jugador_2': { id: null, nombre: '', secreto: null, intentos: [], conectado: false, listo: false }
     });
@@ -812,7 +804,7 @@ async function registrarIntento(rol, digitos) {
       return false;
     }
     const { ref, get } = firebase;
-    salaRef = ref(db, `partidas/${miSala}`);
+    salaRef = ref(db, rutaSala());
     const snap = await get(salaRef);
     if (!snap.exists()) return false;
     sala = snap.val();
@@ -958,7 +950,7 @@ function programarJugadaMaquina() {
         const firebase = await cargarFirebase().catch(() => null);
         if (!firebase) return;
         const { ref, get } = firebase;
-        const snap = await get(ref(db, `partidas/${miSala}`));
+        const snap = await get(ref(db, rutaSala()));
         if (!snap.exists()) return;
         salaActual = snap.val();
       }
@@ -985,20 +977,35 @@ async function iniciarEscuchaSala(salaId) {
 
   const firebase = await cargarFirebase().catch(() => null);
   if (!firebase) {
+    mostrarPantalla('lobby');
+    mostrarError('error-lobby', 'No se pudo recuperar la sala. Reconectate y recargá la app para reintentar.');
+    return;
+  }
+  if (LS.getItem('onlineUid') !== onlineUid) {
     resetearApp();
-    mostrarError('error-lobby', 'Necesitás conexión para recuperar una sala online.');
+    mostrarError('error-lobby', 'La sesión de esta sala pertenece a otro jugador.');
     return;
   }
 
   const { ref, onValue } = firebase;
-  const salaRef = ref(db, `partidas/${salaId}`);
+  const salaRef = ref(db, rutaSala(salaId));
   listenerSala = onValue(salaRef, (snap) => {
     if (!snap.exists()) {
       resetearApp();
       return;
     }
-    datosSala = snap.val();
+    if (miSala !== salaId) return;
+    const sala = snap.val();
+    if (sala[miRol]?.id !== onlineUid) { resetearApp(); mostrarError('error-lobby', 'Ya no pertenecés a esta sala.'); return; }
+    datosSala = sala;
+    if (sala.estado === 'esperando' && sala.jugador_2?.id) {
+      void firebase.runTransaction(ref(db, rutaSala(salaId) + '/estado'), actual => actual === 'esperando' ? (sala.modo === 'legendario' ? 'jugando' : 'configurando') : undefined).catch(() => mostrarError('error-secreto', 'No se pudo iniciar la sala. Recargá la página para reintentar.'));
+    }
     manejarCambioEstado();
+  }, error => {
+    if (miSala !== salaId) return;
+    resetearApp();
+    mostrarError('error-lobby', errorOnline(error, 'No se pudo escuchar la sala.'));
   });
 }
 
@@ -1022,7 +1029,11 @@ function manejarCambioEstado() {
     else espera.textContent = '¡Oponente conectado! Configurá tu número.';
 
     const miData = datosSala[miRol];
-    if (miData && miData.secreto) {
+    if (esModoLegendario()) {
+      document.getElementById('btn-confirmar-secreto').disabled = true;
+      document.getElementById('btn-confirmar-secreto').textContent = 'Esperando oponente…';
+      document.getElementById('seccion-listo').classList.add('oculto');
+    } else if (miData && miData.secreto) {
       document.getElementById('btn-confirmar-secreto').disabled = true;
       document.getElementById('btn-confirmar-secreto').textContent = '✅ Número guardado';
       if (!esModoMaquina() && !esModoLegendario()) {
@@ -1292,7 +1303,7 @@ function mostrarResultadoFinal(forzar = false) {
         if (!firebase) return mostrarError('error-intento', 'Necesitás conexión para pedir revancha online.');
         const { ref, update } = firebase;
         const nuevoSecreto = generarNumeroSecreto();
-        await update(ref(db, `partidas/${miSala}`), {
+        await update(ref(db, rutaSala()), {
           estado: 'jugando',
           turno: 'jugador_1',
           ronda: 1,
@@ -1339,7 +1350,7 @@ function mostrarResultadoFinal(forzar = false) {
       const firebase = await cargarFirebase().catch(() => null);
       if (!firebase) return mostrarError('error-intento', 'Necesitás conexión para pedir revancha online.');
       const { ref, update } = firebase;
-      await update(ref(db, `partidas/${miSala}`), cambios);
+      await update(ref(db, rutaSala()), cambios);
     }
     document.getElementById('btn-confirmar-secreto').disabled = false;
     document.getElementById('btn-confirmar-secreto').textContent = 'Confirmar número';
@@ -1415,6 +1426,8 @@ function resetearApp() {
   miRol = null;
   LS.removeItem('salaId');
   LS.removeItem('rol');
+  LS.removeItem('onlineProtocol');
+  LS.removeItem('onlineUid');
   LS.removeItem(LOCAL_MACHINE_KEY);
   LS.removeItem(ENTRENAMIENTO_KEY);
   LS.removeItem(LEGENDARIO_KEY);
@@ -1455,6 +1468,11 @@ if (miSala === ENTRENAMIENTO_SALA_ID && miRol && miNombre && partidaLocal && par
 } else if ([LOCAL_SALA_ID, ENTRENAMIENTO_SALA_ID, LEGENDARIO_SALA_ID].includes(miSala)) {
   // Una partida local no recuperable jamás debe convertirse en una consulta a Firebase.
   mostrarPantalla('lobby');
+} else if (miSala && miRol && miNombre && LS.getItem('onlineProtocol') !== '2') {
+  LS.removeItem('salaId'); LS.removeItem('rol');
+  miSala = null; miRol = null;
+  mostrarPantalla('lobby');
+  mostrarError('error-lobby', 'Esta versión usa salas nuevas de seis caracteres. Creá una nueva sala para jugar online.');
 } else if (miSala && miRol && miNombre) {
   document.getElementById('nombre-crear').value = miNombre;
   document.getElementById('nombre-unirse').value = miNombre;
