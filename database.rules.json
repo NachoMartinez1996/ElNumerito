@@ -109,6 +109,15 @@
           ".validate": false
         }
       }
+    },
+    "historial_v1": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
+        "$id": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && $id.matches(/^[a-zA-Z0-9_-]{1,128}$/) && newData.exists() && (!data.exists() || data.val() === newData.val())",
+          ".validate": "newData.isString() && newData.val().length <= 262144"
+        }
+      }
     }
   }
 }

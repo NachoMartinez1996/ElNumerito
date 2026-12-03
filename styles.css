@@ -351,3 +351,5 @@ select option { background: #14142b; color: #fff; }
 .respaldo-acciones {flex-wrap:wrap;}
 .respaldo-acciones button {flex:1;min-width:130px;}
 #estado-importacion-historial {overflow-wrap:anywhere;color:#b9e6eb;}
+
+#estado-sync-historial,#cuenta-sync-historial {overflow-wrap:anywhere;color:#b9e6eb;}

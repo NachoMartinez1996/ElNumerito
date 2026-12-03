@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main, seguridad/partidas-locales]
   push:
-    branches: [seguridad/multijugador-auth]
+    branches: [main, seguridad/multijugador-auth]
 jobs:
   database-rules:
     runs-on: ubuntu-latest

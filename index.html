@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.7.0" />
+  <link rel="stylesheet" href="styles.css?v=4.8.0" />
   <title>Numeritos</title>
 </head>
 <body>
@@ -95,6 +95,17 @@
     <div id="lista-historial"></div>
     <div class="historial-encabezado"><button id="historial-anterior" class="btn-mini" type="button">Anterior</button><span id="pagina-historial"></span><button id="historial-siguiente" class="btn-mini" type="button">Siguiente</button></div>
     <section id="revision-historica" hidden></section>
+    <section class="respaldo-historial">
+      <h3>☁ Sincronización privada</h3>
+      <p>Vinculá tu historial a Google para combinar partidas terminadas entre dispositivos. No afecta el modo offline ni tu identidad multijugador.</p>
+      <p id="cuenta-sync-historial">Sin cuenta vinculada.</p>
+      <div class="historial-encabezado respaldo-acciones">
+        <button id="btn-google-historial" class="btn-secondary" type="button">Conectar Google</button>
+        <button id="btn-sync-historial" class="btn-primary" type="button" hidden>Sincronizar</button>
+        <button id="btn-pausar-sync" class="btn-secondary" type="button" hidden>Pausar y cerrar sesión</button>
+      </div>
+      <p id="estado-sync-historial" role="status" aria-live="polite"></p>
+    </section>
     <section class="respaldo-historial">
       <h3>Respaldos</h3>
       <p>Exportá o recuperá partidas terminadas. No se modifican las partidas en curso ni las preferencias.</p>
@@ -246,7 +257,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.7.0"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.7.0</p>
+  <script type="module" src="app.js?v=4.8.0"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.8.0</p>
 </body>
 </html>

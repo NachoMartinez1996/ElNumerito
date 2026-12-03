@@ -314,3 +314,12 @@ test('Importar historial: validar, confirmar, deduplicar y filtrar por dificulta
   await expect(page.locator('#revision-historica')).toContainText('5.040 → 1');
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('numeritos:historial:v1:respaldo-prueba')!).resuelto)).toBe(true);
 });
+
+test('Sincronización opcional: historial disponible sin iniciar Google',async({page})=>{
+  await page.goto(url);
+  await page.locator('#btn-historial-personal').click();
+  await expect(page.locator('#btn-google-historial')).toBeVisible();
+  await expect(page.locator('#btn-sync-historial')).toBeHidden();
+  await expect(page.locator('#cuenta-sync-historial')).toContainText('Sin cuenta');
+  expect(await page.evaluate(()=>localStorage.getItem('numeritos:sync:uid:v1'))).toBeNull();
+});

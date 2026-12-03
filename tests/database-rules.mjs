@@ -62,3 +62,26 @@ test('Legendario: creation, joining, shared secret and rematch',async()=>{
   await allowed(await request(path,guest,'PATCH',{estado:'jugando',turno:'jugador_1',ronda:1,ganador:null,secretoComun:'0123','jugador_1/intentos':null,'jugador_2/intentos':null}));
   await allowed(await request(path,host,'DELETE'));
 });
+
+async function googleIdentity(sub) {
+  const postBody=new URLSearchParams({providerId:'google.com',id_token:JSON.stringify({sub,email:sub+'@example.com',email_verified:true})}).toString();
+  const res=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=fake-api-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestUri:'http://localhost',postBody,returnSecureToken:true})});
+  assert.equal(res.ok,true,await res.clone().text());
+  const {localId,idToken}=await res.json();return {uid:localId,token:idToken};
+}
+test('Historial privado: Google propietario, sin lectura cruzada ni reemplazo',async()=>{
+  const owner=await googleIdentity('sync-owner'),other=await googleIdentity('sync-other'),anonymous=await identity();
+  const path='historial_v1/'+owner.uid+'/id-1';
+  const data=JSON.stringify({id:'id-1',intentos:[]});
+  await denied(await request(path,null,'PUT',data));
+  await denied(await request('historial_v1/'+anonymous.uid+'/id-1',anonymous,'PUT',data));
+  await denied(await request(path,other,'PUT',data));
+  await allowed(await request(path,owner,'PUT',data));
+  await allowed(await request(path,owner,'PUT',data));
+  await denied(await request(path,owner,'PUT','diferente'));
+  await denied(await request(path,owner,'DELETE'));
+  await denied(await request(path,other));
+  await denied(await request('historial_v1',owner));
+  await allowed(await request('historial_v1/'+owner.uid,owner));
+  await denied(await request('historial_v1/'+owner.uid+'/bad!id',owner,'PUT',data));
+});

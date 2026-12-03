@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.7.0';
+import { elegirMinimax } from './minimax.mjs?v=4.8.0';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -976,6 +976,7 @@ function registrarEvolucionHistorial() {
     if(LS.getItem(clave)!==null)return;
     LS.setItem(clave,JSON.stringify({id,fecha:new Date().toISOString(),modo,resultado,dificultad:esPartidaLocal()&&modo!=='entrenamiento'?datosSala.dificultadMaquina||null:null,intentos,restantes:revision.restantes,resuelto:intentos.some(i=>i.buenos===4)}));
     document.getElementById('estado-historial').textContent='';
+    programarSyncHistorial();
   }catch{document.getElementById('estado-historial').textContent='No se pudo guardar el resultado en este dispositivo.';}
 }
 function leerHistorialPersonal() {
@@ -1178,7 +1179,133 @@ document.getElementById('confirmar-importacion-historial').addEventListener('cli
     informarImportacion('Importación completada: '+importadas+' nuevas, '+omitidas+' omitidas.');
   }catch{informarImportacion('No se pudo completar la importación (almacenamiento no disponible o lleno). Se agregaron '+importadas+' partidas; podés reintentar el mismo archivo sin duplicarlas.');}
   paginaHistorial=0;mostrarHistorialPersonal();
+  if(importadas)programarSyncHistorial();
 });
+
+// Identidad separada de la sesión anónima de juego. Sin inicializar Firebase offline.
+const SYNC_UID_KEY='numeritos:sync:uid:v1';
+const SYNC_PAUSA_KEY='numeritos:sync:pausa:v1';
+const SYNC_ULTIMA_KEY='numeritos:sync:ultima:v1';
+let syncApi=null,syncInicializando=null,syncOcupado=false,syncTimer=null;
+function estadoSync(texto){document.getElementById('estado-sync-historial').textContent=texto;}
+function mostrarCuentaSync(){
+  const user=syncApi?.auth.currentUser;
+  const uid=LS.getItem(SYNC_UID_KEY);
+  const vinculada=Boolean(uid);
+  document.getElementById('cuenta-sync-historial').textContent=user?(user.email||'Cuenta Google conectada'):vinculada?'Historial vinculado a una cuenta Google.':'Sin cuenta vinculada.';
+  document.getElementById('btn-google-historial').hidden=Boolean(user);
+  document.getElementById('btn-sync-historial').hidden=!user;
+  document.getElementById('btn-pausar-sync').hidden=!user;
+  for(const id of ['btn-google-historial','btn-sync-historial','btn-pausar-sync'])document.getElementById(id).disabled=syncOcupado||!navigator.onLine;
+}
+async function cargarSyncHistorial(){
+  if(!navigator.onLine)throw Error('Sin conexión. Tu historial sigue disponible en este dispositivo.');
+  if(syncApi)return syncApi;
+  if(syncInicializando)return syncInicializando;
+  syncInicializando=(async()=>{
+    const [app,auth]=await Promise.all([
+      import('https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js')
+    ]);
+    const nombre='numeritos-historial';
+    const instancia=app.getApps().find(a=>a.name===nombre)||app.initializeApp(firebaseConfig,nombre);
+    const sesion=auth.getAuth(instancia);
+    await sesion.authStateReady();
+    await auth.setPersistence(sesion,auth.browserLocalPersistence);
+    syncApi={auth:sesion,login:auth.signInWithPopup,logout:auth.signOut,provider:auth.GoogleAuthProvider};
+    auth.onAuthStateChanged(sesion,()=>{mostrarCuentaSync();if(sesion.currentUser?.uid===LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')programarSyncHistorial();});
+    mostrarCuentaSync();
+    return syncApi;
+  })().finally(()=>{syncInicializando=null;});
+  return syncInicializando;
+}
+async function peticionHistorial(user,path='',metodo='GET',valor){
+  const token=await user.getIdToken();
+  if(syncApi?.auth.currentUser?.uid!==user.uid||LS.getItem(SYNC_UID_KEY)!==user.uid)throw Error('La cuenta cambió.');
+  const url=new URL(firebaseConfig.databaseURL+'/historial_v1/'+encodeURIComponent(user.uid)+(path?'/'+encodeURIComponent(path):'')+'.json');
+  url.searchParams.set('auth',token);
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const res=await fetch(url,{method:metodo,cache:'no-store',signal:controller.signal,...(valor===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(valor)})});
+    if(!res.ok)throw Error(res.status===401||res.status===403?'Firebase rechazó el acceso. Comprobá las reglas de sincronización.':'No se pudo acceder al respaldo online.');
+    return await res.json();
+  }finally{clearTimeout(timer);}
+}
+async function sincronizarHistorial(manual=false){
+  if(syncOcupado||!navigator.onLine)return;
+  if(!manual&&(!LS.getItem(SYNC_UID_KEY)||LS.getItem(SYNC_PAUSA_KEY)==='1'))return;
+  syncOcupado=true;mostrarCuentaSync();
+  estadoSync('Sincronizando…');
+  try{
+    const api=await cargarSyncHistorial();
+    const user=api.auth.currentUser;
+    if(!user){estadoSync('Iniciá sesión con Google para sincronizar.');return;}
+    const uid=LS.getItem(SYNC_UID_KEY);
+    if(uid&&uid!==user.uid)throw Error('Este historial pertenece a otra cuenta. Usá esa cuenta o un perfil de navegador separado.');
+    if(!uid){
+      if(!manual||!confirm('¿Vincular el historial local a esta cuenta Google y combinarlo con sus partidas guardadas en la nube?')){estadoSync('No se vinculó el historial.');return;}
+      LS.setItem(SYNC_UID_KEY,user.uid);
+    }
+    if(manual)LS.removeItem(SYNC_PAUSA_KEY);
+    const nube=await peticionHistorial(user)||{};
+    if(typeof nube!=='object'||Array.isArray(nube))throw Error('El respaldo remoto tiene un formato inesperado.');
+    let descargadas=0,subidas=0,conflictos=0,invalidas=0;
+    for(const [id,raw] of Object.entries(nube)){
+      if(api.auth.currentUser?.uid!==user.uid)throw Error('La cuenta cambió.');
+      try{
+        if(typeof raw!=='string')throw Error();
+        const r=normalizarRegistroHistorial(JSON.parse(raw));
+        if(r.id!==id)throw Error();
+        const clave=HISTORIAL_PREFIJO+id,local=LS.getItem(clave);
+        if(local===null){LS.setItem(clave,JSON.stringify(r));descargadas++;}
+        else if(firmaRegistroHistorial(normalizarRegistroHistorial(JSON.parse(local)))!==firmaRegistroHistorial(r))conflictos++;
+      }catch{invalidas++;}
+    }
+    for(const registro of leerHistorialPersonal()){
+      if(api.auth.currentUser?.uid!==user.uid)throw Error('La cuenta cambió.');
+      if(Object.hasOwn(nube,registro.id))continue;
+      let raw;
+      try{raw=JSON.stringify(normalizarRegistroHistorial(registro));if(raw.length>262144)throw Error();}catch{invalidas++;continue;}
+      // Las reglas del servidor impiden reemplazar un registro creado por otro dispositivo.
+      await peticionHistorial(user,registro.id,'PUT',raw);subidas++;
+    }
+    LS.setItem(SYNC_ULTIMA_KEY,new Date().toISOString());
+    estadoSync('Sincronizado: '+subidas+' subidas · '+descargadas+' recuperadas'+(conflictos?' · '+conflictos+' conflictos conservados':'')+(invalidas?' · '+invalidas+' registros no válidos omitidos':'')+'.');
+    if(document.getElementById('dialogo-historial').open)mostrarHistorialPersonal();
+  }catch(error){estadoSync((error.name==='AbortError'?'La conexión tardó demasiado.':error.message||'No se pudo sincronizar.')+' Tu historial local se conserva.');}
+  finally{syncOcupado=false;mostrarCuentaSync();}
+}
+function programarSyncHistorial(){
+  if(!navigator.onLine||!LS.getItem(SYNC_UID_KEY)||LS.getItem(SYNC_PAUSA_KEY)==='1')return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>{if(syncOcupado){programarSyncHistorial();return;}void sincronizarHistorial();},1500);
+}
+document.getElementById('btn-google-historial').addEventListener('click',async()=>{
+  if(syncOcupado||!navigator.onLine)return;
+  syncOcupado=true;mostrarCuentaSync();
+  try{
+    const api=await cargarSyncHistorial();
+    if(!api.auth.currentUser)await api.login(api.auth,new api.provider());
+    estadoSync('Cuenta conectada. Elegí Sincronizar para combinar tus registros.');
+  }catch(error){estadoSync('No se pudo iniciar sesión con Google: '+(error.code||error.message));}
+  finally{syncOcupado=false;mostrarCuentaSync();}
+});
+document.getElementById('btn-sync-historial').addEventListener('click',()=>void sincronizarHistorial(true));
+document.getElementById('btn-pausar-sync').addEventListener('click',async()=>{
+  if(syncOcupado)return;
+  LS.setItem(SYNC_PAUSA_KEY,'1');clearTimeout(syncTimer);
+  try{if(syncApi)await syncApi.logout(syncApi.auth);}catch{}
+  estadoSync('Sincronización pausada. Los registros locales y remotos se conservan.');mostrarCuentaSync();
+});
+window.addEventListener('online',()=>{mostrarCuentaSync();programarSyncHistorial();});
+window.addEventListener('offline',()=>{mostrarCuentaSync();estadoSync('Sin conexión. Tu historial sigue disponible.');});
+window.addEventListener('focus',()=>{if(Date.now()-Date.parse(LS.getItem(SYNC_ULTIMA_KEY)||'1970-01-01')>60000)programarSyncHistorial();});
+document.getElementById('btn-historial-personal').addEventListener('click',()=>{
+  mostrarCuentaSync();
+  if(navigator.onLine&&LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')void cargarSyncHistorial().then(programarSyncHistorial).catch(()=>{});
+});
+if(LS.getItem(SYNC_UID_KEY)&&LS.getItem(SYNC_PAUSA_KEY)!=='1')programarSyncHistorial();
 function elegirCandidatoMasPrometedor(candidatos) {
   const posicion = Array.from({ length: 4 }, () => ({}));
   const presencia = {};
