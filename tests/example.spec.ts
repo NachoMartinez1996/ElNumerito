@@ -67,3 +67,25 @@ test('Entrenamiento nuevo y recuperación sin red', async ({ page, context, brow
   await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
   await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
+
+test('Conserva la sesión online al recargar sin conexión', async ({page, context}) => {
+  await page.goto(url);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ABC234');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('onlineProtocol','2');
+    localStorage.setItem('onlineUid','uid-prueba');
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#panel-reconexion')).toBeVisible();
+  await expect(page.locator('#sala-id-config')).toHaveText('ABC234');
+  await expect(page.locator('#mensaje-reconexion')).toContainText('No se pudo recuperar');
+  await page.locator('#btn-reintentar-sala').click();
+  await expect(page.locator('#panel-reconexion')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('onlineUid'))).toBe('uid-prueba');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('salaId'))).toBe('ABC234');
+});

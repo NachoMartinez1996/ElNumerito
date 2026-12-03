@@ -1,44 +1,37 @@
-const CACHE_NAME = 'numeritos-v4.2.0-auth';
-const ASSETS = [
-  './index.html',
-  './styles.css',
-  './app.js',
-  './manifest.json',
-  './android-chrome-192x192.png',
-  './android-chrome-512x512.png',
-  './apple-touch-icon.png',
-  './favicon.ico',
-  './favicon-16x16.png',
-  './favicon-32x32.png'
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  );
-  self.skipWaiting();
+const CACHE_NAME = 'numeritos-v4.2.1';
+const ASSETS = ['./index.html','./styles.css?v=4.2.1','./app.js?v=4.2.1','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})));
+    await self.skipWaiting();
+  })());
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('numeritos-') && k !== CACHE_NAME).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      });
-    }).catch(() => caches.match('./index.html'))
-  );
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    if (req.mode === 'navigate') {
+      try {
+        const response = await fetch(req, {cache:'no-cache'});
+        if (response.ok) return response;
+      } catch {}
+      return (await cache.match('./index.html')) || Response.error();
+    }
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    try {
+      const response = await fetch(req);
+      if (response.ok) await cache.put(req, response.clone());
+      return response;
+    } catch { return Response.error(); }
+  })());
 });

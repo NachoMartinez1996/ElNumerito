@@ -16,6 +16,8 @@ let firebasePromise = null;
 let onlineUid = null;
 const ONLINE_PATH = 'partidas_v2';
 let operacionLobby = false;
+let generacionEscucha = 0;
+const ONLINE_SESSION_KEY = 'numeritos-online-session-v2';
 
 // ===== Estado Local =====
 const LS = window.localStorage;
@@ -25,6 +27,14 @@ LS.setItem('jugadorId', jugadorId);
 let miSala = LS.getItem('salaId') || null;
 let miRol = LS.getItem('rol') || null;
 let miNombre = LS.getItem('nombre') || '';
+try {
+  const guardada = JSON.parse(LS.getItem(ONLINE_SESSION_KEY) || 'null');
+  if (guardada && /^[A-HJ-NP-Z2-9]{6}$/.test(guardada.sala) && ['jugador_1','jugador_2'].includes(guardada.rol) && guardada.uid && (!miSala || /^[A-HJ-NP-Z2-9]{6}$/.test(miSala))) {
+    miSala = guardada.sala; miRol = guardada.rol; miNombre = guardada.nombre;
+    LS.setItem('salaId', miSala); LS.setItem('rol', miRol); LS.setItem('nombre', miNombre);
+    LS.setItem('onlineProtocol', '2'); LS.setItem('onlineUid', guardada.uid);
+  }
+} catch {}
 let datosSala = null;
 let listenerSala = null;
 let botTimer = null;
@@ -84,7 +94,7 @@ function mostrarError(elId, msg) {
   if (el) { el.textContent = msg; setTimeout(() => { el.textContent = ''; }, 4000); }
 }
 
-async function cargarFirebase() {
+async function cargarFirebase({ recuperar = false } = {}) {
   if (!navigator.onLine) throw new Error('Sin conexión para partidas online.');
   if (firebaseApi) return firebaseApi;
   if (firebasePromise) return firebasePromise;
@@ -97,6 +107,8 @@ async function cargarFirebase() {
     const app = appModule.getApps().length ? appModule.getApp() : appModule.initializeApp(firebaseConfig);
     const auth = authModule.getAuth(app);
     await auth.authStateReady();
+    if (recuperar && !auth.currentUser) throw new Error('La identidad de la partida no está disponible');
+    await authModule.setPersistence(auth, authModule.browserLocalPersistence);
     const user = auth.currentUser || (await authModule.signInAnonymously(auth)).user;
     onlineUid = user.uid;
     db = databaseModule.getDatabase(app);
@@ -138,12 +150,29 @@ function recordarSalaOnline(codigo, rol, nombre) {
   LS.setItem('salaId', codigo);
   LS.setItem('onlineProtocol', '2');
   LS.setItem('onlineUid', onlineUid);
+  guardarSesionOnline();
   limpiarDescartesActuales();
   mostrarPantalla('config');
   document.getElementById('sala-id-config').textContent = codigo;
   document.getElementById('estado-sala-config').textContent = 'Conectando con la sala…';
 }
 
+function guardarSesionOnline() {
+  if (!miSala || !miRol || !onlineUid) return;
+  LS.setItem(ONLINE_SESSION_KEY, JSON.stringify({sala: miSala, rol: miRol, nombre: miNombre, uid: onlineUid}));
+}
+function mostrarReconectando(mensaje) {
+  mostrarPantalla('config');
+  document.getElementById('sala-id-config').textContent = miSala || '';
+  document.getElementById('estado-sala-config').textContent = 'Reconectando…';
+  document.getElementById('panel-reconexion').hidden = false;
+  document.getElementById('mensaje-reconexion').textContent = mensaje;
+  document.getElementById('config-secreto').hidden = true;
+}
+function ocultarReconectando() {
+  document.getElementById('panel-reconexion').hidden = true;
+  document.getElementById('config-secreto').hidden = false;
+}
 async function crearSalaOnline(nombre, legendario = false) {
   const { ref, set } = await cargarFirebase();
   for (let intento = 0; intento < 3; intento++) {
@@ -343,7 +372,8 @@ async function prepararJuegoOffline() {
       actualizarAvisoOffline({ listo: true });
     }
 
-    await navigator.serviceWorker.register('./sw.js');
+    const registro = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+    if (navigator.onLine) void registro.update().catch(() => {});
     await navigator.serviceWorker.ready;
     LS.setItem('offlineListo', '1');
     actualizarAvisoOffline({ listo: true });
@@ -972,42 +1002,56 @@ function programarJugadaMaquina() {
 
 // ===== Escucha de cambios en la sala =====
 async function iniciarEscuchaSala(salaId) {
-  if (listenerSala) listenerSala();
+  if (listenerSala) { listenerSala(); listenerSala = null; }
   if (esPartidaLocal()) return;
-
-  const firebase = await cargarFirebase().catch(() => null);
-  if (!firebase) {
-    mostrarPantalla('lobby');
-    mostrarError('error-lobby', 'No se pudo recuperar la sala. Reconectate y recargá la app para reintentar.');
+  const intento = ++generacionEscucha;
+  mostrarReconectando('Recuperando la sesión y la partida…');
+  const vigente = () => intento === generacionEscucha && miSala === salaId;
+  let firebase;
+  try { firebase = await cargarFirebase({ recuperar: true }); }
+  catch (error) {
+    if (vigente()) mostrarReconectando('No se pudo recuperar la conexión o la identidad. Reintentá sin borrar los datos del navegador.');
     return;
   }
+  if (!vigente()) return;
   if (LS.getItem('onlineUid') !== onlineUid) {
-    resetearApp();
-    mostrarError('error-lobby', 'La sesión de esta sala pertenece a otro jugador.');
+    mostrarReconectando('La identidad autenticada no coincide con la de esta sala. No se eliminó tu sesión guardada.');
     return;
   }
-
+  guardarSesionOnline();
   const { ref, onValue } = firebase;
   const salaRef = ref(db, rutaSala(salaId));
   listenerSala = onValue(salaRef, (snap) => {
+    if (!vigente()) return;
     if (!snap.exists()) {
-      resetearApp();
+      mostrarReconectando('La sala no está disponible. Podés reintentar o volver al inicio.');
       return;
     }
-    if (miSala !== salaId) return;
     const sala = snap.val();
-    if (sala[miRol]?.id !== onlineUid) { resetearApp(); mostrarError('error-lobby', 'Ya no pertenecés a esta sala.'); return; }
+    if (sala[miRol]?.id !== onlineUid) {
+      mostrarReconectando('Ya no figurás como participante de esta sala. Podés reintentar o volver al inicio.');
+      return;
+    }
     datosSala = sala;
+    ocultarReconectando();
     if (sala.estado === 'esperando' && sala.jugador_2?.id) {
       void firebase.runTransaction(ref(db, rutaSala(salaId) + '/estado'), actual => actual === 'esperando' ? (sala.modo === 'legendario' ? 'jugando' : 'configurando') : undefined).catch(() => mostrarError('error-secreto', 'No se pudo iniciar la sala. Recargá la página para reintentar.'));
     }
     manejarCambioEstado();
   }, error => {
-    if (miSala !== salaId) return;
-    resetearApp();
-    mostrarError('error-lobby', errorOnline(error, 'No se pudo escuchar la sala.'));
+    if (!vigente()) return;
+    mostrarReconectando(errorOnline(error, 'No se pudo recuperar la sala. Reintentá cuando vuelva la conexión.'));
   });
 }
+document.getElementById('btn-reintentar-sala').addEventListener('click', () => {
+  if (miSala) void iniciarEscuchaSala(miSala);
+});
+document.getElementById('btn-olvidar-sala').addEventListener('click', () => {
+  if (confirm('¿Volver al inicio y olvidar esta sesión en el dispositivo? La sala remota no se borrará.')) resetearApp();
+});
+window.addEventListener('online', () => {
+  if (miSala && LS.getItem('onlineProtocol') === '2' && !document.getElementById('panel-reconexion').hidden) void iniciarEscuchaSala(miSala);
+});
 
 function manejarCambioEstado() {
   const estado = datosSala.estado;
@@ -1410,6 +1454,9 @@ document.addEventListener('keydown', (e) => {
 
 // ===== Reset =====
 function resetearApp() {
+  generacionEscucha++;
+  LS.removeItem(ONLINE_SESSION_KEY);
+  ocultarReconectando();
   epocaGuardado++;
   document.getElementById('resultado-secretos').textContent = '';
   avisoGuardado('');
@@ -1479,9 +1526,7 @@ if (miSala === ENTRENAMIENTO_SALA_ID && miRol && miNombre && partidaLocal && par
   document.getElementById('nombre-maquina').value = miNombre;
   document.getElementById('nombre-entrenar').value = miNombre;
   document.getElementById('nombre-legendario').value = miNombre;
-  iniciarEscuchaSala(miSala);
-  mostrarPantalla('config');
-  document.getElementById('sala-id-config').textContent = miSala;
+  void iniciarEscuchaSala(miSala);
 } else {
   mostrarPantalla('lobby');
 }
