@@ -1,4 +1,4 @@
-const CACHE_NAME = 'numeritos-v4.0.3';
+const CACHE_NAME = 'numeritos-v4.1.0-local';
 const ASSETS = [
   './index.html',
   './styles.css',

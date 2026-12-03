@@ -1,18 +1,69 @@
 import { test, expect } from '@playwright/test';
 
-test('has title', async ({ page }) => {
-  await page.goto('https://playwright.dev/');
+const url = 'http://127.0.0.1:4173/index.html';
+const modos = [
+  { tab: 'maquina', btn: 'jugar-maquina', key: 'partidaMaquinaLocal', screen: 'config' },
+  { tab: 'entrenar', btn: 'entrenar', key: 'partidaEntrenamientoLocal', screen: 'juego' },
+  { tab: 'legendario', btn: 'legendario-maquina', key: 'partidaLegendarioLocal', screen: 'juego' },
+];
+for (const modo of modos) {
+  test(`Guarda y recupera ${modo.tab} sin secreto en texto plano`, async ({ page }) => {
+    await page.goto(url);
+    await page.locator('#tab-' + modo.tab).click();
+    await page.locator('#nombre-' + modo.tab).fill('Prueba');
+    await page.locator('#btn-' + modo.btn).click();
+    await expect(page.locator('#pantalla-' + modo.screen)).toHaveClass(/activa/);
+    await expect.poll(() => page.evaluate(key => {
+      const raw = localStorage.getItem(key);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      return data.version === 1 && Array.isArray(data.cifrado) && data.iv.length === 12 && !('jugador_2' in data) && !('secretoComun' in data);
+    }, modo.key)).toBe(true);
+    await expect(page.locator('#resultado-secretos')).toHaveText('');
+    await page.reload();
+    await expect(page.locator('#pantalla-' + modo.screen)).toHaveClass(/activa/);
+    await expect(page.locator('#resultado-secretos')).toHaveText('');
+  });
+}
 
-  // Expect a title "to contain" a substring.
-  await expect(page).toHaveTitle(/Playwright/);
+test('Migra una partida anterior y revela su secreto solo al terminar', async ({ page }) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId', 'ENTRENAMIENTO');
+    localStorage.setItem('rol', 'jugador_1');
+    localStorage.setItem('nombre', 'Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+      estado:'jugando', modo:'entrenamiento', local:true, salaId:'ENTRENAMIENTO',
+      turno:'jugador_1', ronda:1, ganador:null,
+      jugador_1:{id:'test', nombre:'Prueba', intentos:[]},
+      jugador_2:{id:'sistema', nombre:'Sistema', secreto:'0123', intentos:[], listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
+  await expect(page.locator('#resultado-secretos')).toHaveText('');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('partidaEntrenamientoLocal') || '{}').version)).toBe(1);
+  for (const [i, d] of [...'0123'].entries()) await page.locator('#intento-inputs input').nth(i).fill(d);
+  await page.locator('#btn-enviar-intento').click();
+  await expect(page.locator('#resultado-secretos')).toHaveText('El número era: 0123');
+  await page.locator('#btn-salir').click();
+  await expect(page.locator('#resultado-secretos')).toHaveText('');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('partidaEntrenamientoLocal'))).toBeNull();
 });
 
-test('get started link', async ({ page }) => {
-  await page.goto('https://playwright.dev/');
-
-  // Click the get started link.
-  await page.getByRole('link', { name: 'Get started' }).click();
-
-  // Expects page to have a heading with the name of Installation.
-  await expect(page.getByRole('heading', { name: 'Installation' })).toBeVisible();
+test('Entrenamiento nuevo y recuperación sin red', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Verificación explícita del service worker en Chromium');
+  await page.goto(url);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator('#tab-entrenar').click();
+  await page.locator('#nombre-entrenar').fill('Sin red');
+  await page.locator('#btn-entrenar').click();
+  await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('partidaEntrenamientoLocal') || '{}').version)).toBe(1);
+  await page.reload();
+  await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
+  await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
