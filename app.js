@@ -17,6 +17,8 @@ let onlineUid = null;
 const ONLINE_PATH = 'partidas_v2';
 let operacionLobby = false;
 let generacionEscucha = 0;
+let reconectando = false;
+let reintentoSala = null;
 const ONLINE_SESSION_KEY = 'numeritos-online-session-v2';
 
 // ===== Estado Local =====
@@ -161,17 +163,38 @@ function guardarSesionOnline() {
   if (!miSala || !miRol || !onlineUid) return;
   LS.setItem(ONLINE_SESSION_KEY, JSON.stringify({sala: miSala, rol: miRol, nombre: miNombre, uid: onlineUid}));
 }
-function mostrarReconectando(mensaje) {
-  mostrarPantalla('config');
+function mostrarReconectando(mensaje, reintentar = true) {
+  reconectando = true;
+  const enJuego = Boolean(datosSala && pantallas.juego.classList.contains('activa'));
+  if (!enJuego) mostrarPantalla('config');
   document.getElementById('sala-id-config').textContent = miSala || '';
+  document.getElementById('sala-id-juego').textContent = miSala || '';
   document.getElementById('estado-sala-config').textContent = 'Reconectando…';
-  document.getElementById('panel-reconexion').hidden = false;
-  document.getElementById('mensaje-reconexion').textContent = mensaje;
-  document.getElementById('config-secreto').hidden = true;
+  const aviso = document.getElementById('estado-conexion-sala');
+  aviso.textContent = mensaje;
+  aviso.hidden = false;
+  document.getElementById('config-secreto').hidden = !datosSala;
+  document.getElementById('btn-salir-reconexion').hidden = enJuego || Boolean(datosSala);
+  document.getElementById('btn-enviar-intento').disabled = true;
+  document.getElementById('btn-confirmar-secreto').disabled = true;
+  document.getElementById('btn-listo').disabled = true;
+  clearTimeout(reintentoSala);
+  if (reintentar && navigator.onLine && miSala) {
+    const codigo = miSala;
+    reintentoSala = setTimeout(() => {
+      if (reconectando && miSala === codigo) void iniciarEscuchaSala(codigo);
+    }, 8000);
+  }
 }
 function ocultarReconectando() {
-  document.getElementById('panel-reconexion').hidden = true;
+  reconectando = false;
+  clearTimeout(reintentoSala);
+  document.getElementById('estado-conexion-sala').hidden = true;
+  document.getElementById('btn-salir-reconexion').hidden = true;
   document.getElementById('config-secreto').hidden = false;
+  document.getElementById('btn-enviar-intento').disabled = false;
+  document.getElementById('btn-confirmar-secreto').disabled = false;
+  document.getElementById('btn-listo').disabled = false;
 }
 async function crearSalaOnline(nombre, legendario = false) {
   const { ref, set } = await cargarFirebase();
@@ -790,6 +813,10 @@ document.getElementById('btn-listo').addEventListener('click', async () => {
 
 // ===== Abandonar =====
 async function abandonarPartidaActual() {
+  if (reconectando) {
+    if (confirm('¿Abandonar la sesión en este dispositivo? La sala remota no se borrará mientras no haya conexión.')) resetearApp();
+    return;
+  }
   if (!datosSala) { resetearApp(); return; }
   if (esPartidaLocal()) {
     LS.removeItem(LOCAL_MACHINE_KEY);
@@ -821,7 +848,7 @@ btnAbandonarJuego.addEventListener('click', abandonarPartidaActual);
 
 // ===== Juego: Enviar intento (soporta legendario) =====
 async function registrarIntento(rol, digitos) {
-  if (!miSala) return false;
+  if (!miSala || (!esPartidaLocal() && reconectando)) return false;
 
   let salaRef = null;
   let sala = datosSala;
@@ -1005,17 +1032,17 @@ async function iniciarEscuchaSala(salaId) {
   if (listenerSala) { listenerSala(); listenerSala = null; }
   if (esPartidaLocal()) return;
   const intento = ++generacionEscucha;
-  mostrarReconectando('Recuperando la sesión y la partida…');
+  mostrarReconectando(navigator.onLine ? 'Reconectando con la sala…' : 'Sin conexión. La partida se recuperará automáticamente.');
   const vigente = () => intento === generacionEscucha && miSala === salaId;
   let firebase;
   try { firebase = await cargarFirebase({ recuperar: true }); }
   catch (error) {
-    if (vigente()) mostrarReconectando('No se pudo recuperar la conexión o la identidad. Reintentá sin borrar los datos del navegador.');
+    if (vigente()) mostrarReconectando(navigator.onLine ? 'No se pudo recuperar la sesión. Reintentando…' : 'Sin conexión. La partida se recuperará automáticamente.');
     return;
   }
   if (!vigente()) return;
   if (LS.getItem('onlineUid') !== onlineUid) {
-    mostrarReconectando('La identidad autenticada no coincide con la de esta sala. No se eliminó tu sesión guardada.');
+    mostrarReconectando('La identidad no coincide con esta sala. La sesión sigue guardada.', false);
     return;
   }
   guardarSesionOnline();
@@ -1024,15 +1051,16 @@ async function iniciarEscuchaSala(salaId) {
   listenerSala = onValue(salaRef, (snap) => {
     if (!vigente()) return;
     if (!snap.exists()) {
-      mostrarReconectando('La sala no está disponible. Podés reintentar o volver al inicio.');
+      mostrarReconectando('La sala todavía no está disponible. Reintentando…');
       return;
     }
     const sala = snap.val();
     if (sala[miRol]?.id !== onlineUid) {
-      mostrarReconectando('Ya no figurás como participante de esta sala. Podés reintentar o volver al inicio.');
+      mostrarReconectando('Ya no figurás como participante de esta sala.', false);
       return;
     }
     datosSala = sala;
+    if (!navigator.onLine) return;
     ocultarReconectando();
     if (sala.estado === 'esperando' && sala.jugador_2?.id) {
       void firebase.runTransaction(ref(db, rutaSala(salaId) + '/estado'), actual => actual === 'esperando' ? (sala.modo === 'legendario' ? 'jugando' : 'configurando') : undefined).catch(() => mostrarError('error-secreto', 'No se pudo iniciar la sala. Recargá la página para reintentar.'));
@@ -1043,14 +1071,16 @@ async function iniciarEscuchaSala(salaId) {
     mostrarReconectando(errorOnline(error, 'No se pudo recuperar la sala. Reintentá cuando vuelva la conexión.'));
   });
 }
-document.getElementById('btn-reintentar-sala').addEventListener('click', () => {
-  if (miSala) void iniciarEscuchaSala(miSala);
-});
-document.getElementById('btn-olvidar-sala').addEventListener('click', () => {
+document.getElementById('btn-salir-reconexion').addEventListener('click', () => {
   if (confirm('¿Volver al inicio y olvidar esta sesión en el dispositivo? La sala remota no se borrará.')) resetearApp();
 });
 window.addEventListener('online', () => {
-  if (miSala && LS.getItem('onlineProtocol') === '2' && !document.getElementById('panel-reconexion').hidden) void iniciarEscuchaSala(miSala);
+  if (miSala && LS.getItem('onlineProtocol') === '2' && reconectando) void iniciarEscuchaSala(miSala);
+});
+window.addEventListener('offline', () => {
+  if (miSala && LS.getItem('onlineProtocol') === '2' && !esPartidaLocal()) {
+    mostrarReconectando('Sin conexión. La partida se recuperará automáticamente.');
+  }
 });
 
 function manejarCambioEstado() {

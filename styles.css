@@ -309,3 +309,6 @@ select option { background: #14142b; color: #fff; }
 
 /* ===== Oculto ===== */
 .oculto { display: none !important; }
+/* La reconexión no modifica la pantalla de juego ni ocupa una tarjeta. */
+[hidden] { display: none !important; }
+#estado-conexion-sala { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: calc(100% - 24px); width: max-content; padding: 6px 12px; border-radius: 12px; background: #222538; color: #ffcf80; font-size: .75rem; text-align: center; pointer-events: none; }

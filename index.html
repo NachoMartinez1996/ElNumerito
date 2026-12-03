@@ -14,10 +14,11 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.2.1" />
+  <link rel="stylesheet" href="styles.css?v=4.2.2" />
   <title>Numeritos</title>
 </head>
 <body>
+  <p id="estado-conexion-sala" role="status" aria-live="polite" hidden></p>
   <p id="aviso-guardado-local" role="alert" hidden style="padding: 0.75rem; text-align: center;"></p>
   <!-- Pantalla de Lobby -->
   <main id="pantalla-lobby" class="pantalla activa">
@@ -78,12 +79,7 @@
       <span class="sala-badge">Sala: <strong id="sala-id-config"></strong></span>
       <span id="estado-sala-config" class="estado-badge">Esperando oponente...</span>
     </div>
-    <div class="card" id="panel-reconexion" hidden>
-      <h2>Recuperar partida</h2>
-      <p id="mensaje-reconexion" role="status"></p>
-      <button id="btn-reintentar-sala" class="btn-primary">Reintentar conexión</button>
-      <button id="btn-olvidar-sala" class="btn-secondary" style="margin-top:12px;">Volver al inicio</button>
-    </div>
+    <button id="btn-salir-reconexion" class="btn-mini" type="button" hidden>Volver al inicio</button>
     <div class="card" id="config-secreto">
       <h2>🔒 Tu número secreto</h2>
       <p class="instruccion">Elegí 4 dígitos <strong>sin repetir</strong>. Tu oponente intentará adivinarlo.</p>
@@ -190,7 +186,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.2.1"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.2.1</p>
+  <script type="module" src="app.js?v=4.2.2"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.2.2</p>
 </body>
 </html>

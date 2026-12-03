@@ -81,11 +81,13 @@ test('Conserva la sesión online al recargar sin conexión', async ({page, conte
   });
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('#panel-reconexion')).toBeVisible();
+  await expect(page.locator('#estado-conexion-sala')).toBeVisible();
   await expect(page.locator('#sala-id-config')).toHaveText('ABC234');
-  await expect(page.locator('#mensaje-reconexion')).toContainText('No se pudo recuperar');
-  await page.locator('#btn-reintentar-sala').click();
-  await expect(page.locator('#panel-reconexion')).toBeVisible();
+  await expect(page.locator('#estado-conexion-sala')).toContainText('Sin conexión');
+  await expect(page.locator('#config-secreto')).toBeHidden();
+  await expect(page.getByRole('heading', {name:'Recuperar partida'})).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#sala-id-config')).toHaveText('ABC234');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('onlineUid'))).toBe('uid-prueba');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('salaId'))).toBe('ABC234');
 });
