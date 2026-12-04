@@ -189,6 +189,37 @@ test('Entrenador explica por qué los dígitos repetidos no pueden estar', async
   await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
 
+test('Entrenador prioriza cuatro aciertos distintos y descarta dígitos sin probar', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[
+        {numero:'0123',buenos:0,regulares:2},
+        {numero:'4567',buenos:0,regulares:2},
+        {numero:'2345',buenos:1,regulares:0}
+      ]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'1046',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#entrenador-logico')).toBeVisible();
+  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#btn-pista-logica').click();
+  const pista=page.locator('#texto-pista-logica');
+  await expect(pista).toContainText('No aparecen: 8, 9.');
+  await expect(pista).toContainText('intento 1 (0123)');
+  await expect(pista).toContainText('intento 2 (4567)');
+  await expect(pista).toContainText('no comparten ningún dígito');
+  await expect(pista).toContainText('cuatro aciertos distintos (2 + 2 = 4)');
+  await expect(pista).toContainText('8 y 9 quedan descartados');
+  await expect(pista).not.toContainText('420 alternativas');
+  await expect(page.locator('#resultado-secretos')).toHaveText('');
+});
+
 test('Entrenador no disponible en modo máquina', async ({page}) => {
   await page.goto(url);
   await page.locator('#tab-maquina').click();

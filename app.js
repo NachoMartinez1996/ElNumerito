@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.4';
+import { elegirMinimax } from './minimax.mjs?v=4.8.5';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -668,11 +668,28 @@ function analizarPistasEntrenamiento(intentos) {
   }
   return { candidatos, presentes, descartados, posiciones };
 }
+function explicarSaturacionAciertos(intentos, sinExplicar) {
+  const explicaciones = [];
+  // Cada intento contiene cuatro dígitos distintos. Solo dos grupos disjuntos
+  // caben en el universo de diez; comparar también intentos no consecutivos.
+  for (let j = 1; j < intentos.length && sinExplicar.size; j++) {
+    const segundo = intentos[j], b = segundo.buenos + segundo.regulares;
+    if (b <= 0 || b >= 4) continue; // Los casos 0 y 4 tienen una regla directa.
+    for (let i = 0; i < j && sinExplicar.size; i++) {
+      const primero = intentos[i], a = primero.buenos + primero.regulares;
+      if (a + b !== 4 || [...primero.numero].some(d => segundo.numero.includes(d))) continue;
+      const grupo = primero.numero + segundo.numero;
+      const fuera = [...sinExplicar].filter(d => !grupo.includes(d));
+      if (!fuera.length) continue;
+      explicaciones.push(`En el intento ${i+1} (${primero.numero}) acertaste ${a} de los cuatro dígitos y en el intento ${j+1} (${segundo.numero}) acertaste ${b}. Como no comparten ningún dígito, son cuatro aciertos distintos (${a} + ${b} = 4). El número secreto ya tiene sus cuatro dígitos entre esos ocho, aunque todavía no sepas cuáles. Por eso ${fuera.join(' y ')} quedan descartados.`);
+      fuera.forEach(d => sinExplicar.delete(d));
+    }
+  }
+  return explicaciones;
+}
 function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones) {
   const explicaciones = [];
   const sinExplicar = new Set(descartados), porConfirmar = new Set(presentes);
-  const vistos = new Set(), frecuencia = new Map();
-  let total = 0, coberturaExplicada = false;
   for (const [i, intento] of intentos.entries()) {
     const aciertos = intento.buenos + intento.regulares;
     const digitos = [...new Set(intento.numero)];
@@ -695,8 +712,13 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
         otros.forEach(d => sinExplicar.delete(d));
       }
     }
-    total += aciertos;
-    for (const d of digitos) {
+  }
+  explicaciones.push(...explicarSaturacionAciertos(intentos, sinExplicar));
+  const vistos = new Set(), frecuencia = new Map();
+  let total = 0, coberturaExplicada = false;
+  for (const [i, intento] of intentos.entries()) {
+    total += intento.buenos + intento.regulares;
+    for (const d of new Set(intento.numero)) {
       vistos.add(d);
       frecuencia.set(d, (frecuencia.get(d) || 0)+1);
     }
