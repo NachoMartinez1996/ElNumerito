@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.8.5" />
+  <link rel="stylesheet" href="styles.css?v=4.8.6" />
   <title>Numeritos</title>
 <script defer src="./pwa-dialogs.js?v=1"></script></head>
 <body>
@@ -77,6 +77,7 @@
       <p id="error-lobby" class="error-msg"></p>
     </div>
     <button id="btn-historial-personal" class="btn-secondary" type="button">📊 Mi historial y estadísticas</button>
+    <button id="btn-partidas-guardadas" class="btn-secondary" type="button">⭐ Partidas guardadas</button>
     <p id="sync-resumen-lobby" class="sync-resumen-lobby" role="status" aria-live="polite" hidden></p>
     <p id="estado-historial" role="status" class="error-msg"></p>
     <p id="offline-aviso" class="offline-aviso" role="status">Preparando juego sin conexión...</p>
@@ -90,6 +91,8 @@
     <select id="filtro-historial"><option value="todos">Todas</option><option value="entrenamiento">Entrenamiento</option><option value="desafioSiete">Desafío de siete</option><option value="maquina">Máquina</option><option value="online">Multijugador</option><option value="legendarioLocal">Legendario · Máquina</option><option value="legendarioOnline">Legendario · Online</option></select>
     <label for="filtro-dificultad-historial">Dificultad (contra máquina)</label>
     <select id="filtro-dificultad-historial" disabled><option value="todas">Todas</option><option value="facil">Fácil</option><option value="media">Media</option><option value="dificil">Difícil</option></select>
+    <label class="filtro-favoritas"><input id="filtro-favoritas" type="checkbox"> Solo partidas guardadas</label>
+    <p class="entrenador-intro">Las marcas y recuerdos completos se guardan en este dispositivo y se incluyen al exportar JSON. El historial de resultados conserva su sincronización privada habitual.</p>
     <div id="estadisticas-historial"></div>
     <div id="grafico-historial"></div>
     <h3>Partidas registradas</h3>
@@ -233,6 +236,8 @@
       <p id="resultado-detalle"></p>
       <p id="resultado-secretos"></p>
       <button id="btn-ver-partida" class="btn-secondary">Ver partida</button>
+      <button id="btn-guardar-partida" class="btn-secondary" type="button" aria-pressed="false">☆ Guardar partida</button>
+      <p id="estado-guardar-partida" role="status" aria-live="polite"></p>
       <button id="btn-analizar-partida" class="btn-secondary" type="button">📊 Analizar partida</button>
       <button id="btn-revancha" class="btn-primary">🔄 Revancha</button>
       <button id="btn-salir" class="btn-secondary">Salir</button>
@@ -258,7 +263,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.8.5"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.8.5</p>
+  <script type="module" src="app.js?v=4.8.6"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.8.6</p>
 </body>
 </html>

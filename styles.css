@@ -356,3 +356,10 @@ select option { background: #14142b; color: #fff; }
 
 .sync-resumen-lobby {font-size:.78rem;text-align:center;color:#b9e6eb;margin:8px 0;}
 #btn-sync-historial:disabled {opacity:.55;cursor:default;}
+
+.filtro-favoritas {display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.9rem;}
+.filtro-favoritas input {width:18px;height:18px;accent-color:var(--acento);}
+#estado-guardar-partida {font-size:.8rem;line-height:1.4;color:#b9e6eb;}
+#estado-guardar-partida:empty {display:none;}
+#btn-guardar-partida[aria-pressed="true"],#btn-favorita-historial[aria-pressed="true"] {color:var(--bueno);}
+#revision-historica ol {padding-left:1.5rem;font-size:.85rem;line-height:1.6;}

@@ -35,3 +35,5 @@ No se añade desafío diario ni ranking. El entrenador sigue siendo exclusivo de
 - Mantener la hoja de ruta en el repositorio, con estados y evidencias de pruebas, como patrón para las demás PWAs. Actualizarla al cerrar cada etapa, no marcar como verificado lo que solo está implementado.
 
 - Entrenador v4.8.5: priorizar reglas deductivas humanas (0/4 aciertos, saturación con dos intentos sin dígitos comunes, cobertura de diez dígitos) antes del recuento exhaustivo. La regla suma B + R y no requiere intentos consecutivos. Verificación pura de 20.160 pares de pistas; prueba de navegador añadida, CI pendiente de confirmar. Los candidatos manuales y la estrategia competitiva no cambian.
+
+- v4.8.6: partidas guardadas (favoritas) desde resultado final o historial, filtro y acceso directo. Recuerdo completo del duelo solo al guardar desde el resultado; partidas antiguas conservan los intentos disponibles. Marcas y recuerdos locales incluidos en exportación/importación JSON; no modificar historial append-only ni reglas Firebase. Pendiente sincronizar marcas/recuerdos entre dispositivos con un diseño compatible y probar CI.
