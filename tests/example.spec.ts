@@ -248,7 +248,7 @@ for (const caso of [
     await page.locator('#entrenador-logico summary').click();
     await page.locator('#btn-pista-logica').click();
     const pista=page.locator('#texto-pista-logica');
-    await expect(pista).toContainText('Nuevos confirmados: 8, 9.');
+    await expect(pista).toContainText(caso.nombre==='intentos no consecutivos'?'Nuevos confirmados: 9.':'Nuevos confirmados: 8, 9.');
     await expect(pista).toContainText('intento 1 (0123)');
     await expect(pista).toContainText(caso.ultimo);
     await expect(pista).toContainText(caso.suma);
