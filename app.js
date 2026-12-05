@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.6';
+import { elegirMinimax } from './minimax.mjs?v=4.8.7';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -668,21 +668,27 @@ function analizarPistasEntrenamiento(intentos) {
   }
   return { candidatos, presentes, descartados, posiciones };
 }
-function explicarSaturacionAciertos(intentos, sinExplicar) {
+function explicarGruposDisjuntos(intentos, sinExplicar, porConfirmar) {
   const explicaciones = [];
-  // Cada intento contiene cuatro dígitos distintos. Solo dos grupos disjuntos
-  // caben en el universo de diez; comparar también intentos no consecutivos.
-  for (let j = 1; j < intentos.length && sinExplicar.size; j++) {
+  // Dos intentos disjuntos cubren ocho dígitos; los otros dos completan el secreto.
+  // La suma B + R cuenta presencias distintas únicamente si no hay solapamiento.
+  for (let j = 1; j < intentos.length && (sinExplicar.size || porConfirmar.size); j++) {
     const segundo = intentos[j], b = segundo.buenos + segundo.regulares;
-    if (b <= 0 || b >= 4) continue; // Los casos 0 y 4 tienen una regla directa.
-    for (let i = 0; i < j && sinExplicar.size; i++) {
+    for (let i = 0; i < j && (sinExplicar.size || porConfirmar.size); i++) {
       const primero = intentos[i], a = primero.buenos + primero.regulares;
-      if (a + b !== 4 || [...primero.numero].some(d => segundo.numero.includes(d))) continue;
+      const total = a + b;
+      if ((total !== 2 && total !== 4) || [...primero.numero].some(d => segundo.numero.includes(d))) continue;
       const grupo = primero.numero + segundo.numero;
-      const fuera = [...sinExplicar].filter(d => !grupo.includes(d));
-      if (!fuera.length) continue;
-      explicaciones.push(`En el intento ${i+1} (${primero.numero}) acertaste ${a} de los cuatro dígitos y en el intento ${j+1} (${segundo.numero}) acertaste ${b}. Como no comparten ningún dígito, son cuatro aciertos distintos (${a} + ${b} = 4). El número secreto ya tiene sus cuatro dígitos entre esos ocho, aunque todavía no sepas cuáles. Por eso ${fuera.join(' y ')} quedan descartados.`);
-      fuera.forEach(d => sinExplicar.delete(d));
+      const fuera = [...'0123456789'].filter(d => !grupo.includes(d));
+      if (total === 4 && fuera.some(d => sinExplicar.has(d))) {
+        const pendientes = fuera.filter(d => sinExplicar.has(d));
+        explicaciones.push(`En el intento ${i+1} (${primero.numero}) acertaste ${a} de los cuatro dígitos y en el intento ${j+1} (${segundo.numero}) acertaste ${b}. Como no comparten ningún dígito, son cuatro aciertos distintos (${a} + ${b} = 4). El número secreto ya tiene sus cuatro dígitos entre esos ocho, aunque todavía no sepas cuáles. Por eso ${fuera.join(' y ')} quedan descartados.`);
+        pendientes.forEach(d => sinExplicar.delete(d));
+      }
+      if (total === 2 && fuera.some(d => porConfirmar.has(d))) {
+        explicaciones.push(`En el intento ${i+1} (${primero.numero}) acertaste ${a} y en el intento ${j+1} (${segundo.numero}) acertaste ${b}. Como no comparten ningún dígito, encontraste exactamente dos de los cuatro dígitos del secreto (${a} + ${b} = 2). Te faltan otros dos, y los únicos dígitos que no probaste en esos intentos son ${fuera.join(' y ')}. Por eso ambos tienen que estar en el número secreto, aunque todavía no sepas sus posiciones.`);
+        fuera.forEach(d => porConfirmar.delete(d));
+      }
     }
   }
   return explicaciones;
@@ -713,7 +719,7 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
       }
     }
   }
-  explicaciones.push(...explicarSaturacionAciertos(intentos, sinExplicar));
+  explicaciones.push(...explicarGruposDisjuntos(intentos, sinExplicar, porConfirmar));
   const vistos = new Set(), frecuencia = new Map();
   let total = 0, coberturaExplicada = false;
   for (const [i, intento] of intentos.entries()) {

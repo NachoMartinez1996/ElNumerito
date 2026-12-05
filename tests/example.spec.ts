@@ -220,6 +220,40 @@ test('Entrenador prioriza cuatro aciertos distintos y descarta dígitos sin prob
   await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
 
+for (const caso of [
+  {nombre:'un acierto en cada grupo',secreto:'0849',intentos:[{numero:'0123',buenos:1,regulares:0},{numero:'4567',buenos:0,regulares:1}],suma:'1 + 1 = 2',ultimo:'intento 2 (4567)'},
+  {nombre:'cero y dos aciertos',secreto:'6849',intentos:[{numero:'0123',buenos:0,regulares:0},{numero:'4567',buenos:0,regulares:2}],suma:'0 + 2 = 2',ultimo:'intento 2 (4567)'},
+  {nombre:'intentos no consecutivos',secreto:'0849',intentos:[{numero:'0123',buenos:1,regulares:0},{numero:'0128',buenos:2,regulares:0},{numero:'4567',buenos:0,regulares:1}],suma:'1 + 1 = 2',ultimo:'intento 3 (4567)'}
+]) {
+  test('Entrenador confirma dígitos sin probar: '+caso.nombre, async ({page}) => {
+    await page.goto(url);
+    await page.evaluate(({secreto,intentos}) => {
+      localStorage.setItem('salaId','ENTRENAMIENTO');
+      localStorage.setItem('rol','jugador_1');
+      localStorage.setItem('nombre','Prueba');
+      localStorage.setItem('partidaEntrenamientoLocal', JSON.stringify({
+        estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+        jugador_1:{id:'test',nombre:'Prueba',intentos},
+        jugador_2:{id:'sistema',nombre:'Sistema',secreto,intentos:[],listo:true}
+      }));
+    },caso);
+    await page.reload();
+    await expect(page.locator('#entrenador-logico')).toBeVisible();
+    await page.locator('#entrenador-logico summary').click();
+    await page.locator('#btn-pista-logica').click();
+    const pista=page.locator('#texto-pista-logica');
+    await expect(pista).toContainText('Están necesariamente: 8, 9.');
+    await expect(pista).toContainText('intento 1 (0123)');
+    await expect(pista).toContainText(caso.ultimo);
+    await expect(pista).toContainText(caso.suma);
+    await expect(pista).toContainText('los únicos dígitos que no probaste en esos intentos son 8 y 9');
+    await expect(pista).toContainText('ambos tienen que estar');
+    await expect(pista).not.toContainText('Confirmar el 8; Confirmar el 9');
+    await expect(pista).not.toContainText(caso.secreto);
+    await expect(page.locator('#resultado-secretos')).toHaveText('');
+  });
+}
+
 test('Entrenador no disponible en modo máquina', async ({page}) => {
   await page.goto(url);
   await page.locator('#tab-maquina').click();
