@@ -363,3 +363,7 @@ select option { background: #14142b; color: #fff; }
 #estado-guardar-partida:empty {display:none;}
 #btn-guardar-partida[aria-pressed="true"],#btn-favorita-historial[aria-pressed="true"] {color:var(--bueno);}
 #revision-historica ol {padding-left:1.5rem;font-size:.85rem;line-height:1.6;}
+
+#deducciones-acumuladas {margin:8px 0 4px;padding-top:8px;border-top:1px solid #35485c;}
+#deducciones-acumuladas > summary {font-size:.8rem;font-weight:600;}
+#texto-deducciones-acumuladas {font-size:.8rem;line-height:1.55;margin:8px 0 0;color:#d6e0ed;white-space:pre-line;overflow-wrap:anywhere;}

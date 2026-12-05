@@ -142,7 +142,8 @@ test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', asyn
   await expect(page.locator('#entrenador-logico')).toBeVisible();
   await page.locator('#entrenador-logico summary').click();
   await page.locator('#btn-pista-logica').click();
-  await expect(page.locator('#texto-pista-logica')).toContainText('No aparecen: 0, 1, 3, 5.');
+  await expect(page.locator('#texto-pista-logica')).toContainText('Nuevos descartados: 0, 1, 3, 5.');
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
   await expect(page.locator('#texto-pista-logica')).toContainText('no hubo buenos ni regulares');
   await page.locator('#btn-analizar-candidatos').click();
   await expect(page.locator('#texto-pista-logica')).toContainText('360 combinaciones');
@@ -181,7 +182,7 @@ test('Entrenador explica por qué los dígitos repetidos no pueden estar', async
   await page.locator('#entrenador-logico summary').click();
   await page.locator('#btn-pista-logica').click();
   const pista=page.locator('#texto-pista-logica');
-  await expect(pista).toContainText('No aparecen: 1, 7.');
+  await expect(pista).toContainText('Nuevos descartados: 1, 7.');
   await expect(pista).toContainText('probaste los diez dígitos');
   await expect(pista).toContainText('1 + 2 + 1 = 4');
   await expect(pista).toContainText('menos de cuatro dígitos distintos');
@@ -210,13 +211,18 @@ test('Entrenador prioriza cuatro aciertos distintos y descarta dígitos sin prob
   await page.locator('#entrenador-logico summary').click();
   await page.locator('#btn-pista-logica').click();
   const pista=page.locator('#texto-pista-logica');
-  await expect(pista).toContainText('No aparecen: 8, 9.');
-  await expect(pista).toContainText('intento 1 (0123)');
-  await expect(pista).toContainText('intento 2 (4567)');
-  await expect(pista).toContainText('no comparten ningún dígito');
-  await expect(pista).toContainText('cuatro aciertos distintos (2 + 2 = 4)');
-  await expect(pista).toContainText('8 y 9 quedan descartados');
-  await expect(pista).not.toContainText('420 alternativas');
+  await expect(pista).not.toContainText('8 y 9 quedan descartados');
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
+  await page.locator('#deducciones-acumuladas summary').click();
+  const repaso=page.locator('#texto-deducciones-acumuladas');
+  await expect(repaso).toBeVisible();
+  await expect(repaso).toContainText('No aparecen: 8, 9.');
+  await expect(repaso).toContainText('intento 1 (0123)');
+  await expect(repaso).toContainText('intento 2 (4567)');
+  await expect(repaso).toContainText('no comparten ningún dígito');
+  await expect(repaso).toContainText('cuatro aciertos distintos (2 + 2 = 4)');
+  await expect(repaso).toContainText('8 y 9 quedan descartados');
+  await expect(repaso).not.toContainText('420 alternativas');
   await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
 
@@ -242,7 +248,7 @@ for (const caso of [
     await page.locator('#entrenador-logico summary').click();
     await page.locator('#btn-pista-logica').click();
     const pista=page.locator('#texto-pista-logica');
-    await expect(pista).toContainText('Están necesariamente: 8, 9.');
+    await expect(pista).toContainText('Nuevos confirmados: 8, 9.');
     await expect(pista).toContainText('intento 1 (0123)');
     await expect(pista).toContainText(caso.ultimo);
     await expect(pista).toContainText(caso.suma);
@@ -281,13 +287,22 @@ test('Entrenador diferencia relaciones nuevas de deducciones acumuladas', async 
   await expect(pista).toContainText('Pasaste de 72 a 32 posibilidades');
   await expect(pista).toContainText('Si está 0 o 1, también está 4 o 5.');
   await expect(pista).toContainText('Si está 2 o 3, también está 6 o 7.');
-  await expect(pista).toContainText('Deducciones acumuladas: Están necesariamente: 8, 9.');
+  await expect(pista).not.toContainText('Están necesariamente: 8, 9.');
+  await expect(page.locator('#deducciones-acumuladas')).toBeVisible();
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
+  await page.locator('#deducciones-acumuladas summary').click();
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeVisible();
+  await expect(page.locator('#texto-deducciones-acumuladas')).toContainText('Están necesariamente: 8, 9.');
+  await expect(page.locator('#texto-deducciones-acumuladas')).not.toContainText('0489');
   await expect(pista).not.toContainText('0489');
   for(const [i,d] of [...'2345'].entries())await page.locator('#intento-inputs input').nth(i).fill(d);
   await page.locator('#btn-enviar-intento').click();
   await page.locator('#btn-pista-logica').click();
   await expect(pista).toContainText('No eliminó ninguna posibilidad');
   await expect(pista).not.toContainText('Si está 0 o 1');
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
+  await page.locator('#btn-analizar-candidatos').click();
+  await expect(page.locator('#deducciones-acumuladas')).toBeHidden();
 });
 
 test('Entrenador no disponible en modo máquina', async ({page}) => {

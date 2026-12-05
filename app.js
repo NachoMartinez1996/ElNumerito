@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.8';
+import { elegirMinimax } from './minimax.mjs?v=4.8.9';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -868,6 +868,21 @@ function sugerirIntentoInformativo(intentos, candidatos) {
   }
   return mejor;
 }
+function ocultarDeduccionesAcumuladas() {
+  const panel=document.getElementById('deducciones-acumuladas');
+  panel.open=false;
+  panel.hidden=true;
+  document.getElementById('texto-deducciones-acumuladas').textContent='';
+}
+function resumenDeduccionesAcumuladas(intentos, actual) {
+  const {presentes,descartados,posiciones}=actual;
+  const deducciones=[];
+  if(descartados.length)deducciones.push('No aparecen: '+descartados.join(', ')+'.');
+  if(presentes.length)deducciones.push('Están necesariamente: '+presentes.join(', ')+'.');
+  if(posiciones.length)deducciones.push('Posiciones confirmadas: '+posiciones.map(p=>p.posicion+'ª = '+p.digito).join('; ')+'.');
+  if(!deducciones.length)return 'Todavía no hay dígitos ni posiciones confirmados o descartados individualmente.';
+  return [deducciones.join(' '),...explicarDeduccionesEntrenamiento(intentos,descartados,presentes,posiciones)].join('\n\n');
+}
 function actualizarEntrenador() {
   const panel = document.getElementById('entrenador-logico');
   const activo = esModoEntrenamiento() && !esDesafioSiete() && datosSala?.estado === 'jugando';
@@ -875,6 +890,7 @@ function actualizarEntrenador() {
   const firma = activo ? JSON.stringify(obtenerIntentos(datosSala, miRol)) : null;
   if (firma === firmaEntrenador && activo) return;
   firmaEntrenador = firma;
+  ocultarDeduccionesAcumuladas();
   sugerenciaEntrenador = null;
   document.getElementById('btn-usar-sugerencia').hidden = true;
   document.getElementById('texto-pista-logica').textContent = 'Pedí una pista cuando la necesites. Las deducciones usan únicamente tus intentos.';
@@ -883,6 +899,7 @@ function actualizarEntrenador() {
 function mostrarPistaEntrenamiento(tipo) {
   if (!esModoEntrenamiento() || esDesafioSiete() || datosSala?.estado !== 'jugando') return;
   const intentos = obtenerIntentos(datosSala, miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
+  ocultarDeduccionesAcumuladas();
   const actual = analizarPistasEntrenamiento(intentos);
   const {candidatos,presentes,descartados,posiciones} = actual;
   const salida = document.getElementById('texto-pista-logica');
@@ -912,26 +929,34 @@ function mostrarPistaEntrenamiento(tipo) {
     salida.textContent = 'Empezá con cuatro dígitos distintos. Un buen intento inicial explora cuatro de los diez dígitos; después compará la suma de buenos y regulares.';
     return;
   }
-  const avance = explicarAvanceEntrenamiento(intentos, analizarPistasEntrenamiento(intentos.slice(0,-1)), actual);
+  const anterior = analizarPistasEntrenamiento(intentos.slice(0,-1));
+  const avance = explicarAvanceEntrenamiento(intentos, anterior, actual);
   if (candidatos.length === 1) {
     salida.textContent = [...avance, 'Las pistas ya determinan una única solución. Combiná los descartes y las posiciones antes de pedir la sugerencia final.'].join('\n\n');
     return;
   }
-  const deducciones = [];
-  if (descartados.length) deducciones.push('No aparecen: '+descartados.join(', ')+'.');
-  if (presentes.length) deducciones.push('Están necesariamente: '+presentes.join(', ')+'.');
-  if (posiciones.length) deducciones.push('Posiciones confirmadas: '+posiciones.map(p=>p.posicion+'ª = '+p.digito).join('; ')+'.');
-  if (!deducciones.length) {
-    const ultimo = intentos[intentos.length-1];
-    deducciones.push('El intento '+ultimo.numero+' comparte exactamente '+(ultimo.buenos+ultimo.regulares)+' dígitos con el secreto; '+ultimo.buenos+' están en su posición y '+ultimo.regulares+' en otra. Probá cambiar algunas posiciones o explorar otros dígitos para distinguir posibilidades.');
-  }
-  const razones = explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones);
-  salida.textContent = [...avance, 'Deducciones acumuladas: '+deducciones.join(' '), ...razones].join('\n\n');
+  // Explicar únicamente los hechos que se dedujeron con el último intento.
+  const nuevosPresentes=presentes.filter(d=>!anterior.presentes.includes(d));
+  const nuevosDescartados=descartados.filter(d=>!anterior.descartados.includes(d));
+  const nuevasPosiciones=posiciones.filter(p=>!anterior.posiciones.some(q=>q.posicion===p.posicion&&q.digito===p.digito));
+  const razones=explicarDeduccionesEntrenamiento(intentos,nuevosDescartados,nuevosPresentes,nuevasPosiciones);
+  salida.textContent=[...avance,...razones].join('\n\n');
+  // El repaso acumulado queda plegado y se calcula solo al abrirlo.
+  document.getElementById('deducciones-acumuladas').hidden=false;
 }
+document.getElementById('deducciones-acumuladas').addEventListener('toggle',()=>{
+  const panel=document.getElementById('deducciones-acumuladas');
+  if(!panel.open||panel.hidden||!esModoEntrenamiento()||esDesafioSiete()||datosSala?.estado!=='jugando')return;
+  const intentos=obtenerIntentos(datosSala,miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
+  const actual=analizarPistasEntrenamiento(intentos);
+  if(actual.candidatos.length<=1){ocultarDeduccionesAcumuladas();return;}
+  document.getElementById('texto-deducciones-acumuladas').textContent=resumenDeduccionesAcumuladas(intentos,actual);
+});
 document.getElementById('btn-pista-logica').addEventListener('click',()=>mostrarPistaEntrenamiento('pista'));
 document.getElementById('btn-analizar-candidatos').addEventListener('click',()=>mostrarPistaEntrenamiento('analisis'));
 document.getElementById('btn-sugerir-intento').addEventListener('click',()=>mostrarPistaEntrenamiento('sugerencia'));
 document.getElementById('estrategia-entrenador').addEventListener('change',()=>{
+  ocultarDeduccionesAcumuladas();
   sugerenciaEntrenador=null;
   document.getElementById('btn-usar-sugerencia').hidden=true;
   document.getElementById('texto-pista-logica').textContent='Estrategia cambiada. Pedí una nueva sugerencia cuando quieras.';

@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.8.8" />
+  <link rel="stylesheet" href="styles.css?v=4.8.9" />
   <title>Numeritos</title>
 <script defer src="./pwa-dialogs.js?v=1"></script></head>
 <body>
@@ -188,6 +188,10 @@
             <button id="btn-sugerir-intento" class="btn-mini" type="button">Sugerir intento</button>
           </div>
           <p id="texto-pista-logica" role="status" aria-live="polite">Pedí una pista cuando la necesites.</p>
+          <details id="deducciones-acumuladas" hidden>
+            <summary>Ver deducciones acumuladas</summary>
+            <p id="texto-deducciones-acumuladas"></p>
+          </details>
           <button id="btn-usar-sugerencia" class="btn-mini" type="button" hidden>Usar sugerencia</button>
         </details>
         <details id="analisis-final" class="entrenador-logico" hidden>
@@ -263,7 +267,7 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4.8.8"></script>
-  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.8.8</p>
+  <script type="module" src="app.js?v=4.8.9"></script>
+  <p style="position:fixed;bottom:8px;right:12px;font-size:11px;opacity:.65;pointer-events:none;">v4.8.9</p>
 </body>
 </html>
