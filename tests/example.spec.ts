@@ -254,6 +254,42 @@ for (const caso of [
   });
 }
 
+test('Entrenador diferencia relaciones nuevas de deducciones acumuladas', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal',JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[
+        {numero:'0123',buenos:1,regulares:0},
+        {numero:'4567',buenos:0,regulares:1}
+      ]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'0489',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#btn-pista-logica').click();
+  const pista=page.locator('#texto-pista-logica');
+  await expect(pista).toContainText('Nuevos confirmados: 8, 9.');
+  for(const [i,d] of [...'2345'].entries())await page.locator('#intento-inputs input').nth(i).fill(d);
+  await page.locator('#btn-enviar-intento').click();
+  await page.locator('#btn-pista-logica').click();
+  await expect(pista).toContainText('Lo nuevo en el intento 3 (2345)');
+  await expect(pista).toContainText('Pasaste de 72 a 32 posibilidades');
+  await expect(pista).toContainText('Si está 0 o 1, también está 4 o 5.');
+  await expect(pista).toContainText('Si está 2 o 3, también está 6 o 7.');
+  await expect(pista).toContainText('Deducciones acumuladas: Están necesariamente: 8, 9.');
+  await expect(pista).not.toContainText('0489');
+  for(const [i,d] of [...'2345'].entries())await page.locator('#intento-inputs input').nth(i).fill(d);
+  await page.locator('#btn-enviar-intento').click();
+  await page.locator('#btn-pista-logica').click();
+  await expect(pista).toContainText('No eliminó ninguna posibilidad');
+  await expect(pista).not.toContainText('Si está 0 o 1');
+});
+
 test('Entrenador no disponible en modo máquina', async ({page}) => {
   await page.goto(url);
   await page.locator('#tab-maquina').click();

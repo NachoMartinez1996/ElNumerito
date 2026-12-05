@@ -1,4 +1,4 @@
-import { elegirMinimax } from './minimax.mjs?v=4.8.7';
+import { elegirMinimax } from './minimax.mjs?v=4.8.8';
 // ===== Firebase =====
 const firebaseConfig = {
   apiKey: "AIzaSyCOLLXFxys_peIkzRY1gdpstkV67O5u1DQ",
@@ -768,6 +768,77 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
   }
   return explicaciones;
 }
+function explicarRelacionesNuevas(intentos, antes, despues) {
+  if (!intentos.length || !despues.length || antes.length === despues.length || despues.length === 1) return [];
+  const ultimo = intentos[intentos.length-1], aciertos = t=>t.buenos+t.regulares;
+  const grupo = ds=>ds.join(' o ');
+  // Explicación humana: dos grupos disjuntos con un acierto cada uno,
+  // partidos por un tercer intento que tiene exactamente un acierto.
+  if(aciertos(ultimo)===1){
+    for(let j=intentos.length-2;j>=1;j--){
+      const b=intentos[j];
+      if(aciertos(b)!==1)continue;
+      for(let i=j-1;i>=0;i--){
+        const a=intentos[i];
+        if(aciertos(a)!==1 || [...a.numero].some(d=>b.numero.includes(d)))continue;
+        if([...ultimo.numero].some(d=>!a.numero.includes(d)&&!b.numero.includes(d)))continue;
+        const aDentro=[...a.numero].filter(d=>ultimo.numero.includes(d)), aFuera=[...a.numero].filter(d=>!ultimo.numero.includes(d));
+        const bDentro=[...b.numero].filter(d=>ultimo.numero.includes(d)), bFuera=[...b.numero].filter(d=>!ultimo.numero.includes(d));
+        if(!aDentro.length||!aFuera.length||!bDentro.length||!bFuera.length)continue;
+        const tiene=(n,ds)=>ds.some(d=>n.includes(d));
+        const casoA=n=>tiene(n,aFuera)&&tiene(n,bDentro);
+        const casoB=n=>tiene(n,aDentro)&&tiene(n,bFuera);
+        // No repetir una relación ya conocida; ambos escenarios siguen siendo viables.
+        if(!antes.some(n=>!casoA(n)&&!casoB(n))||!despues.some(casoA)||!despues.some(casoB)||!despues.every(n=>casoA(n)||casoB(n)))continue;
+        return [`En los intentos ${i+1} (${a.numero}) y ${j+1} (${b.numero}) hay un dígito correcto en cada grupo. El intento ${intentos.length} (${ultimo.numero}) contiene parte de ambos grupos, pero solo uno de sus dígitos está presente. Por eso quedan dos escenarios:\n• Si está ${grupo(aFuera)}, también está ${grupo(bDentro)}.\n• Si está ${grupo(aDentro)}, también está ${grupo(bFuera)}.\nEn cada escenario se elige exactamente un dígito de cada grupo indicado. Todavía no sabemos sus posiciones. Cada escenario puede tener restricciones adicionales.`];
+      }
+    }
+  }
+  // Otras relaciones: comparar estados de presencia de pares, no enumerar secretos.
+  const inciertos=[...'0123456789'].filter(d=>despues.some(n=>n.includes(d))&&despues.some(n=>!n.includes(d)));
+  const estados=(ns,a,b)=>ns.reduce((m,n)=>m|(1<<((n.includes(a)?2:0)+(n.includes(b)?1:0))),0);
+  const relaciones=[];
+  for(let i=0;i<inciertos.length;i++)for(let j=i+1;j<inciertos.length;j++){
+    const a=inciertos[i],b=inciertos[j], previo=estados(antes,a,b), actual=estados(despues,a,b);
+    if(previo===actual)continue;
+    let texto='', prioridad=0;
+    if(actual===6){texto=`Entre ${a} y ${b}, exactamente uno está presente.`;prioridad=0;}
+    else if(actual===9){texto=`El ${a} y el ${b} aparecen juntos o ninguno aparece.`;prioridad=0;}
+    else if((previo&8)&&!(actual&8)){texto=`El ${a} y el ${b} no pueden estar juntos en el secreto.`;prioridad=1;}
+    else if((previo&1)&&!(actual&1)){texto=`Al menos uno entre ${a} y ${b} está presente.`;prioridad=1;}
+    else if((previo&4)&&!(actual&4)){texto=`Si está el ${a}, también está el ${b}.`;prioridad=2;}
+    else if((previo&2)&&!(actual&2)){texto=`Si está el ${b}, también está el ${a}.`;prioridad=2;}
+    if(texto)relaciones.push({texto,prioridad});
+  }
+  relaciones.sort((a,b)=>a.prioridad-b.prioridad);
+  return relaciones.length?[`Al comparar todas las opciones compatibles antes y después del último intento, aparecen nuevas relaciones entre dígitos:\n${relaciones.slice(0,3).map(r=>'• '+r.texto).join('\n')}${relaciones.length>3?'\nHay otras relaciones; estas son algunas de las nuevas.':''}`]:[];
+}
+function explicarAvanceEntrenamiento(intentos, anterior, actual) {
+  const {candidatos:antes,presentes:prevPresentes,descartados:prevDescartados,posiciones:prevPosiciones}=anterior;
+  const {candidatos:despues,presentes,descartados,posiciones}=actual;
+  const cabecera=`Lo nuevo en el intento ${intentos.length} (${intentos[intentos.length-1].numero}):`;
+  if(antes.length===despues.length)return [cabecera+' No eliminó ninguna posibilidad. Las deducciones anteriores siguen siendo válidas.'];
+  const lineas=[`${cabecera} Pasaste de ${antes.length.toLocaleString('es-AR')} a ${despues.length.toLocaleString('es-AR')} posibilidades.`];
+  if(despues.length===1)return lineas;
+  const nuevosPresentes=presentes.filter(d=>!prevPresentes.includes(d));
+  const nuevosDescartados=descartados.filter(d=>!prevDescartados.includes(d));
+  const nuevasPosiciones=posiciones.filter(p=>!prevPosiciones.some(q=>p.posicion===q.posicion&&p.digito===q.digito));
+  if(nuevosPresentes.length)lineas.push('Nuevos confirmados: '+nuevosPresentes.join(', ')+'.');
+  if(nuevosDescartados.length)lineas.push('Nuevos descartados: '+nuevosDescartados.join(', ')+'.');
+  if(nuevasPosiciones.length)lineas.push('Nuevas posiciones confirmadas: '+nuevasPosiciones.map(p=>p.posicion+'ª = '+p.digito).join('; ')+'.');
+  if(!nuevosPresentes.length&&!nuevosDescartados.length&&!nuevasPosiciones.length)lineas.push('Todavía no se confirma ni se descarta ningún dígito adicional, ni se fija una nueva posición.');
+  const relaciones=explicarRelacionesNuevas(intentos,antes,despues);
+  if(relaciones.length)return [lineas.join(' '),...relaciones];
+  // Posiciones ahora imposibles para dígitos aún viables, sin mostrar la solución.
+  const restricciones=[];
+  for(const d of presentes.concat([...'0123456789'].filter(d=>!presentes.includes(d)&&!descartados.includes(d)))){
+    if(posiciones.some(p=>p.digito===d))continue;
+    const nuevas=[0,1,2,3].filter(i=>antes.some(n=>n[i]===d)&&!despues.some(n=>n[i]===d));
+    if(nuevas.length)restricciones.push(`El ${d} no puede ocupar ${nuevas.length===1?'la posición':'las posiciones'} ${nuevas.map(i=>(i+1)+'ª').join(', ')}.`);
+  }
+  if(restricciones.length)return [lineas.join(' '),'Nuevas restricciones de posición (algunos ejemplos): '+restricciones.slice(0,3).join(' ')];
+  return [lineas.join(' ')];
+}
 function muestraEquidistante(lista, max) {
   if (lista.length <= max) return lista;
   return Array.from({length:max}, (_,i) => lista[Math.floor(i * (lista.length-1)/(max-1))]);
@@ -812,7 +883,8 @@ function actualizarEntrenador() {
 function mostrarPistaEntrenamiento(tipo) {
   if (!esModoEntrenamiento() || esDesafioSiete() || datosSala?.estado !== 'jugando') return;
   const intentos = obtenerIntentos(datosSala, miRol).map(({numero,buenos,regulares})=>({numero,buenos,regulares}));
-  const {candidatos,presentes,descartados,posiciones} = analizarPistasEntrenamiento(intentos);
+  const actual = analizarPistasEntrenamiento(intentos);
+  const {candidatos,presentes,descartados,posiciones} = actual;
   const salida = document.getElementById('texto-pista-logica');
   const usar = document.getElementById('btn-usar-sugerencia');
   usar.hidden = true;
@@ -840,8 +912,9 @@ function mostrarPistaEntrenamiento(tipo) {
     salida.textContent = 'Empezá con cuatro dígitos distintos. Un buen intento inicial explora cuatro de los diez dígitos; después compará la suma de buenos y regulares.';
     return;
   }
+  const avance = explicarAvanceEntrenamiento(intentos, analizarPistasEntrenamiento(intentos.slice(0,-1)), actual);
   if (candidatos.length === 1) {
-    salida.textContent = 'Las pistas ya determinan una única solución. Combiná los descartes y las posiciones antes de pedir la sugerencia final.';
+    salida.textContent = [...avance, 'Las pistas ya determinan una única solución. Combiná los descartes y las posiciones antes de pedir la sugerencia final.'].join('\n\n');
     return;
   }
   const deducciones = [];
@@ -853,7 +926,7 @@ function mostrarPistaEntrenamiento(tipo) {
     deducciones.push('El intento '+ultimo.numero+' comparte exactamente '+(ultimo.buenos+ultimo.regulares)+' dígitos con el secreto; '+ultimo.buenos+' están en su posición y '+ultimo.regulares+' en otra. Probá cambiar algunas posiciones o explorar otros dígitos para distinguir posibilidades.');
   }
   const razones = explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones);
-  salida.textContent = [deducciones.join(' '), ...razones].join('\n\n');
+  salida.textContent = [...avance, 'Deducciones acumuladas: '+deducciones.join(' '), ...razones].join('\n\n');
 }
 document.getElementById('btn-pista-logica').addEventListener('click',()=>mostrarPistaEntrenamiento('pista'));
 document.getElementById('btn-analizar-candidatos').addEventListener('click',()=>mostrarPistaEntrenamiento('analisis'));
