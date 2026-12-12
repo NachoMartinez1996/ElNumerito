@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4.8.9" />
+  <link rel="stylesheet" href="styles.css?v=4.8.10" />
   <title>Numeritos</title>
-<script defer src="./pwa-dialogs.js?v=1"></script></head>
+<script defer src="./pwa-dialogs.js?v=1"></script><script>(()=>{const key='ElNumerito:appearance:v1',def='dark',m=matchMedia('(prefers-color-scheme: dark)'),valid=v=>['light','dark','system'].includes(v);let mode=def;try{const v=localStorage.getItem(key);if(valid(v))mode=v}catch{}function apply(){const t=mode==='system'?(m.matches?'dark':'light'):mode;document.documentElement.dataset.pwaTheme=t;document.documentElement.style.colorScheme=t;document.querySelectorAll('[data-pwa-appearance-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pwaAppearanceChoice===mode)))}apply();document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('[data-pwa-appearance-choice]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.pwaAppearanceChoice;try{localStorage.setItem(key,mode)}catch{}apply()}));apply()});m.addEventListener('change',()=>{if(mode==='system')apply()});window.addEventListener('storage',e=>{if(e.key===key){mode=valid(e.newValue)?e.newValue:def;apply()}})})();</script></head>
 <body>
   <aside id="aviso-actualizacion" aria-label="Actualización disponible" hidden>
     <span>Hay una actualización disponible.</span>
@@ -81,7 +81,7 @@
     <p id="sync-resumen-lobby" class="sync-resumen-lobby" role="status" aria-live="polite" hidden></p>
     <p id="estado-historial" role="status" class="error-msg"></p>
     <p id="offline-aviso" class="offline-aviso" role="status">Preparando juego sin conexión...</p>
-    <p class="info-pie">Compartí el código con un amigo o jugá contra la máquina.</p>
+    <div class="pwa-appearance"><span>Apariencia</span><div role="group" aria-label="Apariencia"><button type="button" data-pwa-appearance-choice="light" aria-pressed="false">☀ Claro</button><button type="button" data-pwa-appearance-choice="dark" aria-pressed="true">☾ Oscuro</button><button type="button" data-pwa-appearance-choice="system" aria-pressed="false">◐ Sistema</button></div></div><p class="info-pie">Compartí el código con un amigo o jugá contra la máquina.</p>
   </main>
 
   <dialog id="dialogo-historial" aria-labelledby="titulo-historial">
