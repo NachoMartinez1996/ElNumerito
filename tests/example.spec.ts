@@ -140,7 +140,7 @@ test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', asyn
   });
   await page.reload();
   await expect(page.locator('#entrenador-logico')).toBeVisible();
-  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#entrenador-logico > summary').click();
   await page.locator('#btn-pista-logica').click();
   await expect(page.locator('#texto-pista-logica')).toContainText('Nuevos descartados: 0, 1, 3, 5.');
   await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
@@ -179,7 +179,7 @@ test('Entrenador explica por qué los dígitos repetidos no pueden estar', async
   });
   await page.reload();
   await expect(page.locator('#entrenador-logico')).toBeVisible();
-  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#entrenador-logico > summary').click();
   await page.locator('#btn-pista-logica').click();
   const pista=page.locator('#texto-pista-logica');
   await expect(pista).toContainText('Nuevos descartados: 1, 7.');
@@ -208,7 +208,7 @@ test('Entrenador prioriza cuatro aciertos distintos y descarta dígitos sin prob
   });
   await page.reload();
   await expect(page.locator('#entrenador-logico')).toBeVisible();
-  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#entrenador-logico > summary').click();
   await page.locator('#btn-pista-logica').click();
   const pista=page.locator('#texto-pista-logica');
   await expect(pista).not.toContainText('8 y 9 quedan descartados');
@@ -245,7 +245,7 @@ for (const caso of [
     },caso);
     await page.reload();
     await expect(page.locator('#entrenador-logico')).toBeVisible();
-    await page.locator('#entrenador-logico summary').click();
+    await page.locator('#entrenador-logico > summary').click();
     await page.locator('#btn-pista-logica').click();
     const pista=page.locator('#texto-pista-logica');
     await expect(pista).toContainText(caso.nombre==='intentos no consecutivos'?'Nuevos confirmados: 9.':'Nuevos confirmados: 8, 9.');
@@ -276,7 +276,7 @@ test('Entrenador diferencia relaciones nuevas de deducciones acumuladas', async 
     }));
   });
   await page.reload();
-  await page.locator('#entrenador-logico summary').click();
+  await page.locator('#entrenador-logico > summary').click();
   await page.locator('#btn-pista-logica').click();
   const pista=page.locator('#texto-pista-logica');
   await expect(pista).toContainText('Nuevos confirmados: 8, 9.');
