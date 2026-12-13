@@ -1,4 +1,4 @@
-const CACHE_NAME = 'numeritos-v4.8.17';
+const CACHE_NAME = 'numeritos-v4.8.18';
 const ASSETS = ['./index.html','./styles.css?v=4.8.10','./app.js?v=4.8.9','./minimax.mjs?v=4.8.9','./pwa-dialogs.js?v=1','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -39,4 +39,4 @@ self.addEventListener('fetch', event => {
 });
 
 // Actualizar estos datos en cada publicación.
-self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"4.8.17","notes":"Se unificó la versión visible con la actualización y se incorporaron controles automáticos de publicación. Se permite ampliar la pantalla con zoom."});});
+self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"4.8.18","notes":"Agregamos una búsqueda manual de actualizaciones que también permite volver a abrir una actualización pospuesta."});});

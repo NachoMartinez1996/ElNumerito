@@ -424,6 +424,9 @@ function gestionarActualizaciones(registro) {
     ultimaConsulta = Date.now();
     void registro.update().then(mostrar).catch(() => {});
   }
+  const manual=document.getElementById('pwa-manual-check'),status=document.getElementById('pwa-manual-feedback');
+  manual.disabled=false;
+  manual.onclick=async()=>{if(aplicando)return;workerPospuesto=null;mostrar();if(registro.waiting){status.textContent='Hay una actualización pendiente.';return;}if(!navigator.onLine){status.textContent='Sin conexión: volvé a intentarlo al conectarte.';return;}manual.disabled=true;status.textContent='Buscando actualización…';try{await registro.update();vigilar(registro.installing);mostrar();status.textContent=registro.waiting?'Hay una actualización pendiente.':registro.installing?'Descargando nueva versión…':'No se encontró una nueva versión en esta comprobación.';}catch{status.textContent='No se pudo comprobar. Volvé a intentarlo.';}finally{manual.disabled=false;}};
   registro.addEventListener('updatefound', () => vigilar(registro.installing));
   vigilar(registro.installing);
   window.addEventListener('online', comprobar);
