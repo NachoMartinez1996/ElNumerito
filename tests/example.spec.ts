@@ -519,3 +519,37 @@ test('Recupera cuenta Google persistida aunque el historial aún no esté vincul
 });
 
 });
+
+test('Exporta y restaura historial y favoritas sin cuenta ni duplicados', async ({page,context})=>{
+  await context.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:4173/')?route.continue():route.abort());
+  await page.goto(url);
+  await page.locator('#btn-historial-personal').click();
+  const record={id:'copia-test',fecha:'2026-11-20T12:00:00.000Z',modo:'entrenamiento',resultado:'completado',dificultad:null,intentos:[{numero:'8642',buenos:4,regulares:0}],restantes:1,resuelto:true};
+  const upload=async (payload:string)=>page.locator('#archivo-historial').setInputFiles({name:'respaldo.json',mimeType:'application/json',buffer:Buffer.from(payload)});
+  await upload(JSON.stringify({version:1,partidas:[record],favoritas:[{id:record.id,recuerdo:'Recuerdo ficticio'}]}));
+  await expect(page.locator('#estado-importacion-historial')).toContainText('1 nuevas');
+  await page.locator('#cancelar-importacion-historial').click();
+  await expect(page.locator('#lista-historial button')).toHaveCount(0);
+  await upload(JSON.stringify({version:1,partidas:[record],favoritas:[{id:record.id,recuerdo:'Recuerdo ficticio'}]}));
+  await page.locator('#confirmar-importacion-historial').click();
+  await expect(page.locator('#estado-importacion-historial')).toContainText('1 favoritas recuperadas');
+  const download=page.waitForEvent('download');
+  await page.locator('#btn-exportar-historial').click();
+  const file=await download;
+  const stream=await file.createReadStream();
+  const chunks:Buffer[]=[];for await(const chunk of stream!)chunks.push(Buffer.from(chunk));
+  const raw=Buffer.concat(chunks).toString('utf8'),backup=JSON.parse(raw);
+  expect(backup.partidas).toHaveLength(1);
+  expect(backup.favoritas[0].recuerdo).toBe('Recuerdo ficticio');
+  const fresh=await context.browser()!.newContext({serviceWorkers:'block'});
+  try{
+    await fresh.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:4173/')?route.continue():route.abort());
+    const other=await fresh.newPage();await other.goto(url);await other.locator('#btn-historial-personal').click();
+    await other.locator('#archivo-historial').setInputFiles({name:'respaldo.json',mimeType:'application/json',buffer:Buffer.from(raw)});
+    await other.locator('#confirmar-importacion-historial').click();
+    await expect(other.locator('#estado-importacion-historial')).toContainText('1 favoritas recuperadas');
+    await other.reload();await other.locator('#btn-historial-personal').click();
+    await expect(other.locator('#lista-historial button')).toHaveCount(1);
+    expect(await other.evaluate(()=>JSON.parse(localStorage.getItem('numeritos:historial:v1:copia-test')!).resuelto)).toBe(true);
+  }finally{await fresh.close();}
+});
