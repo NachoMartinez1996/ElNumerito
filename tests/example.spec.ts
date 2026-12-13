@@ -526,11 +526,11 @@ test('Exporta y restaura historial y favoritas sin cuenta ni duplicados', async 
   await page.locator('#btn-historial-personal').click();
   const record={id:'copia-test',fecha:'2026-11-20T12:00:00.000Z',modo:'entrenamiento',resultado:'completado',dificultad:null,intentos:[{numero:'8642',buenos:4,regulares:0}],restantes:1,resuelto:true};
   const upload=async (payload:string)=>page.locator('#archivo-historial').setInputFiles({name:'respaldo.json',mimeType:'application/json',buffer:Buffer.from(payload)});
-  await upload(JSON.stringify({version:1,partidas:[record],favoritas:[{id:record.id,recuerdo:'Recuerdo ficticio'}]}));
+  await upload(JSON.stringify({version:1,partidas:[record],favoritas:[{id:record.id,recuerdo:{nombrePropio:'Prueba',nombreOponente:'Sistema',secretoOponente:'8642',intentosOponente:[]}}]}));
   await expect(page.locator('#estado-importacion-historial')).toContainText('1 nuevas');
   await page.locator('#cancelar-importacion-historial').click();
   await expect(page.locator('#lista-historial button')).toHaveCount(0);
-  await upload(JSON.stringify({version:1,partidas:[record],favoritas:[{id:record.id,recuerdo:'Recuerdo ficticio'}]}));
+  await upload(JSON.stringify({version:1,partidas:[record],favoritas:[{id:record.id,recuerdo:{nombrePropio:'Prueba',nombreOponente:'Sistema',secretoOponente:'8642',intentosOponente:[]}}]}));
   await page.locator('#confirmar-importacion-historial').click();
   await expect(page.locator('#estado-importacion-historial')).toContainText('1 favoritas recuperadas');
   const download=page.waitForEvent('download');
@@ -540,7 +540,7 @@ test('Exporta y restaura historial y favoritas sin cuenta ni duplicados', async 
   const chunks:Buffer[]=[];for await(const chunk of stream!)chunks.push(Buffer.from(chunk));
   const raw=Buffer.concat(chunks).toString('utf8'),backup=JSON.parse(raw);
   expect(backup.partidas).toHaveLength(1);
-  expect(backup.favoritas[0].recuerdo).toBe('Recuerdo ficticio');
+  expect(backup.favoritas[0].recuerdo).toEqual({nombrePropio:'Prueba',nombreOponente:'Sistema',secretoPropio:null,secretoOponente:'8642',intentosOponente:[]});
   const fresh=await context.browser()!.newContext({serviceWorkers:'block'});
   try{
     await fresh.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:4173/')?route.continue():route.abort());
@@ -551,5 +551,6 @@ test('Exporta y restaura historial y favoritas sin cuenta ni duplicados', async 
     await other.reload();await other.locator('#btn-historial-personal').click();
     await expect(other.locator('#lista-historial button')).toHaveCount(1);
     expect(await other.evaluate(()=>JSON.parse(localStorage.getItem('numeritos:historial:v1:copia-test')!).resuelto)).toBe(true);
+    const restored=other.waitForEvent('download');await other.locator('#btn-exportar-historial').click();const exported=await restored;const restoredStream=await exported.createReadStream();const restoredChunks:Buffer[]=[];for await(const chunk of restoredStream!)restoredChunks.push(Buffer.from(chunk));expect(JSON.parse(Buffer.concat(restoredChunks).toString('utf8')).favoritas).toEqual(backup.favoritas);
   }finally{await fresh.close();}
 });
