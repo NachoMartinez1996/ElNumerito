@@ -391,10 +391,20 @@ function gestionarActualizaciones(registro) {
   const boton = document.getElementById('btn-actualizar-app');
   const cerrar = document.getElementById('btn-posponer-actualizacion');
   const pendiente = document.getElementById('btn-actualizacion-pendiente');
+
+  const releaseDetails=document.createElement('details'),releaseSummary=document.createElement('summary'),releaseNote=document.createElement('p');
+  releaseSummary.textContent='¿Qué trae esta actualización?';releaseSummary.style.cursor='pointer';
+  releaseDetails.style.cssText='margin:8px 0;max-height:35vh;overflow:auto;flex-basis:100%;min-width:0';
+  releaseNote.style.cssText='margin:6px 0;overflow-wrap:anywhere';releaseNote.textContent='Consultá las novedades de esta versión.';
+  releaseDetails.append(releaseSummary,releaseNote);aviso.insertBefore(releaseDetails,boton.parentElement);
+  let releaseWorker=null,releaseRequest=0;
+  function syncReleaseNotes(){const w=registro.waiting;if(w!==releaseWorker){releaseWorker=w;releaseRequest++;releaseDetails.open=false;releaseNote.textContent='Consultá las novedades de esta versión.';}}
+  releaseDetails.addEventListener('toggle',()=>{if(!releaseDetails.open)return;const w=registro.waiting;const request=++releaseRequest;releaseNote.textContent='Consultando novedades…';if(!w){releaseNote.textContent='No hay una versión pendiente.';return;}const channel=new MessageChannel();const finish=value=>{channel.port1.close();if(request===releaseRequest&&w===registro.waiting)releaseNote.textContent=value;};const timer=setTimeout(()=>finish('No hay novedades detalladas disponibles para esta versión.'),2500);channel.port1.onmessage=e=>{clearTimeout(timer);const d=e.data;finish(d?.type==='PWA_RELEASE_NOTES'&&typeof d.notes==='string'&&d.notes.trim()?'Versión '+d.version+' · '+d.notes:'No hay novedades detalladas disponibles para esta versión.');};try{w.postMessage({type:'PWA_GET_RELEASE_NOTES'},[channel.port2]);}catch{clearTimeout(timer);finish('No se pudieron consultar las novedades.');}});
   let workerPospuesto = null;
   let aplicando = false;
   let ultimaConsulta = 0;
   function mostrar() {
+    syncReleaseNotes();
     const waiting = registro.waiting;
     const disponible = Boolean(waiting && navigator.serviceWorker.controller);
     const pospuesto = disponible && waiting === workerPospuesto && !aplicando;
