@@ -1,5 +1,14 @@
 # Plan de cierre de Numeritos
 
+## Revisión PWA del 13/12/2026 · 4.8.20
+
+- [x] Se conserva la recuperación de historial y favoritas por perfil. La función de compartir permite copiar por separado la URL y la invitación. Las claves de sala y los números secretos quedan fuera del módulo de borradores.
+- [x] Pruebas locales con datos ficticios. Playwright con 24 casos aprobados en Chromium, 23 en Firefox y 22 en WebKit. Se omitieron uno en Firefox y dos en WebKit. Motor minimax y tres pruebas de reglas locales aprobados.
+- [x] Guía común v1.1, versión visible, caché y novedades comprobadas. En Chromium se probaron los tres temas, la copia de enlace e invitación, los enlaces de contacto sin envío, teclado y foco del diálogo, reapertura sin red y actualización fallida y pospuesta.
+- [ ] Instalar en Android e iOS y validar orientación, zoom, lector de pantalla, compartir y apertura de canales externos. Validar juego entre dos dispositivos antes de cerrar las salas heredadas o modificar las reglas activas.
+
+Los resultados corresponden a la rama de trabajo. La revisión no modifica las reglas ni los datos de producción.
+
 ## 1. Sincronización y experiencia de uso
 - [x] Historial privado por UID Google, importación/exportación y deduplicación.
 - [x] Sincronización automática al abrir, F5, reconectar y volver a una pestaña visible; botón desactivado al estar al día (v4.8.1, CI superada).
