@@ -1,0 +1,8 @@
+# Árbitro experimental (no desplegado)
+Cloudflare Workers Free + Durable Objects SQLite, una sala por objeto. Firebase Authentication sigue proporcionando la identidad; el servidor verifica el JWT firmado con las claves públicas de Google. Los secretos y las puntuaciones no se leen ni se escriben desde Firebase RTDB en este protocolo. No requiere credenciales administrativas de Firebase ni Blaze.
+ 
+Esta rama contiene un prototipo de servidor independiente. No cambia app.js, el service worker, las reglas RTDB ni el multijugador publicado. El cliente actual no consume esta API. Falta integración de UI y recuperación de sesión, pruebas con Wrangler/Miniflare y dos navegadores, verificación real de autenticación, límites de abuso por UID/IP, idempotencia de reintentos de creación y acciones, política de abandono y límite de intentos. No desplegar como producción hasta resolverlos. Los códigos de sala no son contraseñas; cualquier usuario autenticado que acierte un código de sala libre puede ocupar el asiento invitado. Los tokens se verifican criptográficamente pero no se consulta revocación. Los límites Free se comparten con otros Workers de la cuenta; si se agotan, falla el servicio en vez de generar cargos mientras la cuenta siga en Free.
+ 
+Para verificar motor: node --test arbitro/engine.test.mjs. Para una prueba local posterior: npx wrangler dev --config arbitro/wrangler.jsonc. Para desplegar posteriormente en cuenta Free, previa aprobación y tras integración: npx wrangler deploy --config arbitro/wrangler.jsonc.
+ 
+Referencias: https://developers.cloudflare.com/durable-objects/platform/pricing/ y https://firebase.google.com/docs/auth/admin/verify-id-tokens .
