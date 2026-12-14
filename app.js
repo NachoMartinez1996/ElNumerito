@@ -399,7 +399,7 @@ function gestionarActualizaciones(registro) {
   releaseDetails.append(releaseSummary,releaseNote);aviso.insertBefore(releaseDetails,boton.parentElement);
   let releaseWorker=null,releaseRequest=0;
   function syncReleaseNotes(){const w=registro.waiting;if(w!==releaseWorker){releaseWorker=w;releaseRequest++;releaseDetails.open=false;releaseNote.textContent='Consultá las novedades de esta versión.';}}
-  releaseDetails.addEventListener('toggle',()=>{if(!releaseDetails.open)return;const w=registro.waiting;const request=++releaseRequest;releaseNote.textContent='Consultando novedades…';if(!w){releaseNote.textContent='No hay una versión pendiente.';return;}const channel=new MessageChannel();const finish=value=>{channel.port1.close();if(request===releaseRequest&&w===registro.waiting)releaseNote.textContent=value;};const timer=setTimeout(()=>finish('No hay novedades detalladas disponibles para esta versión.'),2500);channel.port1.onmessage=e=>{clearTimeout(timer);const d=e.data;finish(d?.type==='PWA_RELEASE_NOTES'&&typeof d.notes==='string'&&d.notes.trim()?'Versión '+d.version+' · '+d.notes:'No hay novedades detalladas disponibles para esta versión.');};try{w.postMessage({type:'PWA_GET_RELEASE_NOTES'},[channel.port2]);}catch{clearTimeout(timer);finish('No se pudieron consultar las novedades.');}});
+  releaseDetails.addEventListener('toggle',()=>{if(!releaseDetails.open)return;const w=registro.waiting;const request=++releaseRequest;releaseNote.textContent='Consultando novedades…';if(!w){releaseNote.textContent='No hay una versión pendiente.';return;}const channel=new MessageChannel();const finish=value=>{channel.port1.close();if(request===releaseRequest&&w===registro.waiting)releaseNote.textContent=value;};const timer=setTimeout(()=>finish('No hay novedades detalladas disponibles para esta versión.'),2500);channel.port1.onmessage=e=>{clearTimeout(timer);const d=e.data;finish(PWALatest.format(d));};try{w.postMessage({type:'PWA_GET_RELEASE_NOTES'},[channel.port2]);}catch{clearTimeout(timer);finish('No se pudieron consultar las novedades.');}});
   let workerPospuesto = null;
   let aplicando = false;
   let ultimaConsulta = 0;
@@ -422,11 +422,11 @@ function gestionarActualizaciones(registro) {
     mostrar();
     if (!navigator.onLine || Date.now() - ultimaConsulta < 15000) return;
     ultimaConsulta = Date.now();
-    void registro.update().then(mostrar).catch(() => {});
+    void PWALatest.check(registro).then(mostrar).catch(() => {});
   }
   const manual=document.getElementById('pwa-manual-check'),status=document.getElementById('pwa-manual-feedback');
   manual.disabled=false;
-  manual.onclick=async()=>{if(aplicando)return;workerPospuesto=null;mostrar();if(registro.waiting){status.textContent='Hay una actualización pendiente.';return;}if(!navigator.onLine){status.textContent='Sin conexión: volvé a intentarlo al conectarte.';return;}manual.disabled=true;status.textContent='Buscando actualización…';try{await registro.update();vigilar(registro.installing);mostrar();status.textContent=registro.waiting?'Hay una actualización pendiente.':registro.installing?'Descargando nueva versión…':'No se encontró una nueva versión en esta comprobación.';}catch{status.textContent='No se pudo comprobar. Volvé a intentarlo.';}finally{manual.disabled=false;}};
+  manual.onclick=async()=>{if(aplicando)return;workerPospuesto=null;mostrar();if(!navigator.onLine){status.textContent='Sin conexión: volvé a intentarlo al conectarte.';return;}manual.disabled=true;status.textContent='Buscando actualización…';try{await PWALatest.check(registro);vigilar(registro.installing);mostrar();status.textContent=registro.waiting?'Hay una actualización pendiente.':registro.installing?'Descargando nueva versión…':'No se encontró una nueva versión en esta comprobación.';}catch{status.textContent='No se pudo comprobar. Volvé a intentarlo.';}finally{manual.disabled=false;}};
   registro.addEventListener('updatefound', () => vigilar(registro.installing));
   vigilar(registro.installing);
   window.addEventListener('online', comprobar);
@@ -459,7 +459,8 @@ function gestionarActualizaciones(registro) {
     cerrar.disabled = true;
     // No recargar antes de completar la cola de persistencia offline.
     await colaGuardado;
-    if (!navigator.onLine) {
+    let latest;try{latest=await PWALatest.check(registro)}catch{status.textContent='No se pudo comprobar la última publicación. Reintentá.';}
+    if (!navigator.onLine || latest!==waiting) {
       aplicando = false;
       boton.textContent = 'Actualizar';
       cerrar.disabled = false;
