@@ -1,5 +1,5 @@
-const CACHE_NAME = 'numeritos-v4.8.20';
-const ASSETS = ["./pwa-latest.js?v=1",'./index.html','./pwa-contact.js?v=1','./styles.css?v=4.8.10','./app.js?v=4.8.20','./minimax.mjs?v=4.8.9','./pwa-dialogs.js?v=1','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
+const CACHE_NAME = 'numeritos-v4.8.21';
+const ASSETS = ["./pwa-offline.js","./pwa-latest.js?v=1",'./index.html','./pwa-contact.js?v=1','./styles.css?v=4.8.10','./app.js?v=4.8.21','./minimax.mjs?v=4.8.9','./pwa-dialogs.js?v=1','./manifest.json','./android-chrome-192x192.png','./android-chrome-512x512.png','./apple-touch-icon.png','./favicon.ico','./favicon-16x16.png','./favicon-32x32.png'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -39,4 +39,8 @@ self.addEventListener('fetch', event => {if(new URL(event.request.url).pathname=
 });
 
 // Actualizar estos datos en cada publicación.
-self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"4.8.20","notes":"La búsqueda comprueba la última publicación, permite saltar versiones intermedias y muestra las novedades acumuladas disponibles antes de instalar. Se conservan los datos.","history":[["4.8.19","Agregamos Contacto y sugerencias para enviar ideas, consultas o informes de errores con el nombre y la versión de la aplicación."],["4.8.20","La búsqueda comprueba la última publicación, permite saltar versiones intermedias y muestra las novedades acumuladas disponibles antes de instalar. Se conservan los datos."]]});});
+self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"4.8.21","notes":"Aviso comprobable de preparación sin conexión, recursos faltantes y funciones que requieren internet.","history":[["4.8.19","Agregamos Contacto y sugerencias para enviar ideas, consultas o informes de errores con el nombre y la versión de la aplicación."],["4.8.20","La búsqueda comprueba la última publicación, permite saltar versiones intermedias y muestra las novedades acumuladas disponibles antes de instalar. Se conservan los datos."],["4.8.21","Aviso comprobable de preparación sin conexión, recursos faltantes y funciones que requieren internet."]]});});
+
+// Protocolo de comprobación de la caché de esta versión.
+self.addEventListener('message',event=>{if(event.data?.type!=='PWA_OFFLINE_CHECK'||!event.ports[0])return;
+event.waitUntil((async()=>{const port=event.ports[0];try{const missing=[];const cache=await caches.open(CACHE_NAME);for(const path of ASSETS){const u=new URL(path,self.registration.scope);const response=await cache.match(u.href);if(!response||!response.ok)missing.push(u.origin===self.location.origin?decodeURIComponent(u.pathname.slice(new URL(self.registration.scope).pathname.length))+u.search:u.href);}port.postMessage({version:"4.8.21",missing});}catch{port.postMessage({version:"4.8.21",error:true});}})());});
