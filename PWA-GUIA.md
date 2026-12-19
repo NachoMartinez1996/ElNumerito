@@ -12,6 +12,13 @@
 - Ejecutar pruebas de regresión y control de publicación antes de integrar. No confundir CI aprobada con verificación real de Android/iOS. Probar offline, actualización pospuesta, restauración y temas.
 - Mantener PLAN-CIERRE.md con decisiones, pendientes, avances y pruebas. No declarar verificado sin evidencia.
 
+## Calidad, pruebas y validación de cambios (obligatorio)
+- Identificar alcance, funcionalidades relacionadas y pruebas existentes antes de cambiar la aplicación. Ejecutar controles estáticos, lint, validación HTML/CSS, accesibilidad y Lighthouse cuando estén disponibles; no declarar resultados no ejecutados.
+- Probar la función, casos de error y regresiones relacionadas. Para cambios de interfaz, verificar tamaños pequeños y grandes, ambas orientaciones, temas, límites reales de elementos y acceso por desplazamiento, no solo scrollWidth.
+- Proteger datos al recargar, actualizar y reconectar. Usar registros de prueba; comprobar deduplicación y concurrencia cuando corresponda.
+- Diferenciar revisión, pruebas unitarias, simulación/emulación, CI y verificación en dispositivos reales. Documentar resultados, fallos, limitaciones y pendientes en PLAN-CIERRE.md. No sacrificar integridad por simplicidad ni añadir infraestructura innecesaria.
+- Aplicar independientemente del modelo de IA utilizado. Fuente: PWA-Standards, guía vigente v1.4.
+
 ## Datos (solo cuando corresponde)
 - Guardar progreso y borradores de valor; recuperar al abrir. No bloquear offline por autenticación.
 - Copia exportable con formato y versión propios; importación validada íntegramente antes de escribir. Advertir reemplazos, preservar conflictos y ofrecer respaldo previo. No exportar credenciales, tokens ni datos ajenos; no importar directamente a producción sin validación.
