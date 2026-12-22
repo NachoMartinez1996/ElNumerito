@@ -58,3 +58,8 @@ No se añade desafío diario ni ranking. El entrenador sigue siendo exclusivo de
 ## v4.8.23 — entrenador lógico pedagógico (22/12/2026)
 - Prioriza la sustitución de un dígito (B+R), el dígito restante entre dos grupos disjuntos con tres aciertos y la diferencia de buenos que satura las posiciones cambiadas. Se comparan intentos no consecutivos y se permiten reordenamientos. Las relaciones complementarias aparecen después de las razones. El recurso por eliminación deja de enumerar cantidades de alternativas contradictorias. Sin cambios en candidatos, Minimax, datos guardados ni el repaso opcional.
 - Reproducción del caso 0123/4567/0182: 24 a 2 posibilidades, 3 y 9 presentes, 8 ausente y posiciones 3ª = 2, 4ª = 3, sin revelar candidatos. Comprobación pura con 30.240 pares de pistas; prueba Playwright añadida, ejecución de CI pendiente.
+
+
+## v4.8.24 — sugerencias sin redundancias (22/12/2026)
+- Con dos candidatos, ambas estrategias recomiendan uno compatible; si no acierta, el otro es la solución. No se revela la segunda combinación. Cuando todos los grupos tienen igual tamaño, se expresa una cantidad garantizada (sin promedios ni máximos duplicados). Se conserva la estadística cuando realmente varía según la respuesta.
+- El mismo formateo se usa en el análisis final y el historial; singular de una combinación/posibilidad y de un bit. Algoritmos y datos sin cambios. Verificación pura de ambas estrategias con dos y 360 candidatos; caso Playwright añadido, CI pendiente.

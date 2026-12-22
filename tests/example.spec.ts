@@ -161,6 +161,45 @@ test('Entrenador: deducciones exactas y sugerencias opcionales sin enviar', asyn
   await expect(page.locator('#resultado-secretos')).toHaveText('');
 });
 
+test('Sugerencia con dos candidatos no usa promedios ni máximos redundantes', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal',JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[
+        {numero:'0123',buenos:2,regulares:1},
+        {numero:'4567',buenos:0,regulares:0},
+        {numero:'0182',buenos:0,regulares:2}
+      ]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'9023',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await page.locator('#entrenador-logico > summary').click();
+  const pista=page.locator('#texto-pista-logica');
+  for(const estrategia of ['promedio','minimax']){
+    await page.locator('#estrategia-entrenador').selectOption(estrategia);
+    await page.locator('#btn-sugerir-intento').click();
+    await expect(pista).toContainText('Probá 1923.');
+    await expect(pista).toContainText('Quedan dos combinaciones posibles');
+    await expect(pista).toContainText('Si no acertás, la otra será la solución.');
+    await expect(pista).not.toContainText('promedio');
+    await expect(pista).not.toContainText('como máximo');
+    await expect(pista).not.toContainText('9023');
+  }
+  for(const [i,d] of [...'9023'].entries())await page.locator('#intento-inputs input').nth(i).fill(d);
+  await page.locator('#btn-enviar-intento').click();
+  await page.locator('#btn-analizar-partida').click();
+  await page.locator('#filas-analisis-final li').nth(3).locator('button').click();
+  const detalle=page.locator('#detalle-analisis-final');
+  await expect(detalle).toContainText('Cualquier respuesta habría dejado una única combinación compatible.');
+  await expect(detalle).not.toContainText('promedio');
+  await expect(detalle).not.toContainText('como máximo');
+});
+
 test('Entrenador explica por qué los dígitos repetidos no pueden estar', async ({page}) => {
   await page.goto(url);
   await page.evaluate(() => {

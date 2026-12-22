@@ -879,7 +879,7 @@ function explicarAvanceEntrenamiento(intentos, anterior, actual) {
   const {candidatos:despues,presentes,descartados,posiciones}=actual;
   const cabecera=`Lo nuevo en el intento ${intentos.length} (${intentos[intentos.length-1].numero}):`;
   if(antes.length===despues.length)return [cabecera+' No eliminó ninguna posibilidad. Las deducciones anteriores siguen siendo válidas.'];
-  const lineas=[`${cabecera} Pasaste de ${antes.length.toLocaleString('es-AR')} a ${despues.length.toLocaleString('es-AR')} posibilidades.`];
+  const lineas=[`${cabecera} Pasaste de ${antes.length.toLocaleString('es-AR')} a ${despues.length.toLocaleString('es-AR')} ${despues.length===1?'posibilidad':'posibilidades'}.`];
   if(despues.length===1)return lineas;
   const nuevosPresentes=presentes.filter(d=>!prevPresentes.includes(d));
   const nuevosDescartados=descartados.filter(d=>!prevDescartados.includes(d));
@@ -903,6 +903,26 @@ function explicarAvanceEntrenamiento(intentos, anterior, actual) {
 function muestraEquidistante(lista, max) {
   if (lista.length <= max) return lista;
   return Array.from({length:max}, (_,i) => lista[Math.floor(i * (lista.length-1)/(max-1))]);
+}
+// Solo hablar de promedio cuando el tamaño de los grupos depende de la respuesta.
+function cantidadCombinaciones(n) {
+  return n===1?'una única combinación':n.toLocaleString('es-AR',{maximumFractionDigits:2})+' combinaciones';
+}
+function describirResultadoIntento(esperado, peor, total, pasado=false) {
+  if(total===1)return pasado?'Ya había una única combinación compatible.':'Ya hay una única combinación compatible.';
+  if(esperado===peor){
+    if(peor===total)return pasado?'Ninguna respuesta habría reducido las posibilidades.':'Ninguna respuesta reduciría las posibilidades.';
+    return (pasado?'Cualquier respuesta habría dejado ':'Cualquier respuesta dejará ')+cantidadCombinaciones(peor)+' compatible'+(peor===1?'':'s')+'.';
+  }
+  const promedio=esperado.toLocaleString('es-AR',{maximumFractionDigits:2});
+  return (pasado?'Antes de jugar, se esperaban ':'Quedarían ')+promedio+' combinaciones en promedio (como máximo '+peor.toLocaleString('es-AR')+').';
+}
+function describirSugerencia(mejor, total, minimax) {
+  if(total===2&&mejor.compatible){
+    return 'Probá '+mejor.numero+'. Quedan dos combinaciones posibles, igualmente compatibles con las pistas. Si no acertás, la otra será la solución.';
+  }
+  const estrategia=minimax?'Minimax: ':'Eficiencia promedio: ';
+  return 'Probá '+mejor.numero+'. '+(mejor.esperado===mejor.peor?'':estrategia)+describirResultadoIntento(mejor.esperado,mejor.peor,total)+' '+(mejor.compatible?'También podría ser la solución.':'Es una jugada exploratoria: sirve para obtener información aunque no pueda ser la solución.');
 }
 function sugerirIntentoInformativo(intentos, candidatos) {
   if (!candidatos.length) return null;
@@ -982,7 +1002,7 @@ function mostrarPistaEntrenamiento(tipo) {
     if (candidatos.length === 1) {
       salida.textContent = 'Hay una única solución compatible. Si querés revelarla, presioná Usar sugerencia.';
     } else {
-      salida.textContent = 'Probá '+mejor.numero+'. '+(minimax ? 'Minimax: esta jugada minimiza el mayor grupo posible entre todas las jugadas válidas. ' : 'Eficiencia promedio: entre las opciones evaluadas, esta jugada reduce bien las posibilidades. ')+'Quedarían unas '+mejor.esperado.toLocaleString('es-AR',{maximumFractionDigits:1})+' combinaciones en promedio (como máximo '+mejor.peor+'). '+(mejor.compatible ? 'También podría ser la solución.' : 'Es una jugada exploratoria: sirve para obtener información aunque no pueda ser la solución.');
+      salida.textContent = describirSugerencia(mejor,candidatos.length,minimax);
     }
     return;
   }
@@ -1106,11 +1126,13 @@ function explicarJugadaFinal(i,firma) {
   const esperado=grupos.reduce((a,n)=>a+n*n,0)/candidatos.length;
   const alternativa=sugerirIntentoInformativo(previos,candidatos);
   const fmt=n=>n.toLocaleString('es-AR',{maximumFractionDigits:2});
-  let texto='Tu intento redujo las posibilidades de '+fmt(fila.antes)+' a '+fmt(fila.despues)+' ('+fmt(fila.bits)+' bits de información). Antes de jugar, su promedio esperado era '+fmt(esperado)+' posibilidades, suponiendo que todas fueran igualmente probables. ';
+  const peor=Math.max(...grupos);
+  let texto=(fila.antes===fila.despues?(fila.antes===1?'El intento mantuvo la única posibilidad. ':'El intento mantuvo las '+fmt(fila.antes)+' posibilidades. '):'Tu intento redujo las posibilidades de '+fmt(fila.antes)+' a '+fmt(fila.despues)+' ('+fmt(fila.bits)+' '+(fila.bits===1?'bit':'bits')+' de información). ')+describirResultadoIntento(esperado,peor,candidatos.length,true)+' ';
+  if(esperado!==peor)texto+='El cálculo supone que todas las combinaciones eran igualmente probables. ';
   if(fila.repetido) texto+='Repetiste un intento: las mismas pistas no aportan información nueva. ';
   else if(!fila.compatible) texto+='No podía ser la solución, pero una jugada exploratoria puede ser útil. ';
-  if(alternativa && alternativa.esperado+1e-9<esperado) texto+='Una alternativa evaluada era '+alternativa.numero+', con '+fmt(alternativa.esperado)+' posibilidades esperadas. No garantiza acertar ni es necesariamente óptima.';
-  else texto+='No se encontró una alternativa con menor promedio esperado entre las opciones evaluadas.';
+  if(alternativa && alternativa.esperado+1e-9<esperado) texto+='Una alternativa evaluada era '+alternativa.numero+'. '+describirResultadoIntento(alternativa.esperado,alternativa.peor,candidatos.length,true)+' No garantiza acertar ni es necesariamente óptima.';
+  else if(esperado>1) texto+='No se encontró una alternativa más informativa entre las evaluadas.';
   document.getElementById('detalle-analisis-final').textContent=texto;
 }
 document.getElementById('btn-analizar-partida').addEventListener('click',()=>{
@@ -1319,7 +1341,7 @@ function revisarHistorialPersonal(r) {
   const hPropio=document.createElement('h3');hPropio.textContent='Tus intentos';panel.append(hPropio);
   const revision=analizarPartidaTerminada(r.intentos);
   if(!revision){panel.append('Historial incompatible.');return;}
-  const resumen=document.createElement('p');resumen.textContent='5.040 → '+revision.restantes.toLocaleString('es-AR')+' posibilidades · '+formatoHistorial(Math.log2(5040/revision.restantes))+' bits de información.';panel.append(resumen);
+  const resumen=document.createElement('p');resumen.textContent='5.040 → '+revision.restantes.toLocaleString('es-AR')+' '+(revision.restantes===1?'posibilidad':'posibilidades')+' · '+formatoHistorial(Math.log2(5040/revision.restantes))+' bits de información.';panel.append(resumen);
   const detalle=document.createElement('p');detalle.setAttribute('role','status');detalle.textContent='Seleccioná un intento para revisar su estrategia.';
   revision.filas.forEach((f,i)=>{
     const boton=document.createElement('button');boton.type='button';boton.className='revision-jugada';boton.textContent=(i+1)+'. '+f.numero+' · '+f.buenos+' B / '+f.regulares+' R · '+f.antes.toLocaleString('es-AR')+' → '+f.despues.toLocaleString('es-AR')+(f.antes===f.despues?' · Sin información nueva':'');
@@ -1330,7 +1352,7 @@ function revisarHistorialPersonal(r) {
       const grupos=new Uint16Array(25);
       for(const n of candidatos){const v=calcularBuenosRegulares(n,f.numero);grupos[v.buenos*5+v.regulares]++;}
       const esperado=grupos.reduce((a,n)=>a+n*n,0)/candidatos.length;
-      detalle.textContent='Información obtenida: '+formatoHistorial(f.bits)+' bits. Promedio esperado antes de jugar: '+formatoHistorial(esperado)+' posibilidades. '+(alternativa&&alternativa.esperado+1e-9<esperado?'Alternativa evaluada: '+alternativa.numero+' ('+formatoHistorial(alternativa.esperado)+' posibilidades esperadas).':'No se encontró una alternativa más informativa entre las evaluadas.');
+      detalle.textContent='Información obtenida: '+formatoHistorial(f.bits)+' '+(f.bits===1?'bit':'bits')+'. '+describirResultadoIntento(esperado,Math.max(...grupos),candidatos.length,true)+(alternativa&&alternativa.esperado+1e-9<esperado?' Alternativa evaluada: '+alternativa.numero+'. '+describirResultadoIntento(alternativa.esperado,alternativa.peor,candidatos.length,true):esperado>1?' No se encontró una alternativa más informativa entre las evaluadas.':'');
     });
     panel.append(boton);
   });
