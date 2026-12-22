@@ -51,6 +51,42 @@ test('Migra una partida anterior y revela su secreto solo al terminar', async ({
   await expect.poll(() => page.evaluate(() => localStorage.getItem('partidaEntrenamientoLocal'))).toBeNull();
 });
 
+test('Enter envía el intento desde cualquier casilla y conserva las validaciones', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal',JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'8642',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#pantalla-juego')).toHaveClass(/activa/);
+  const inputs=page.locator('#intento-inputs input');
+  const filas=page.locator('#lista-propia .historial-fila');
+  await inputs.nth(0).press('Enter');
+  await expect(page.locator('#error-intento')).toContainText('exactamente 4 dígitos');
+  await expect(filas).toHaveCount(0);
+  for(const [i,d] of [...'0012'].entries())await inputs.nth(i).fill(d);
+  await inputs.nth(3).press('Enter');
+  await expect(page.locator('#error-intento')).toContainText('no deben repetirse');
+  await expect(filas).toHaveCount(0);
+  for(const [i,d] of [...'0123'].entries())await inputs.nth(i).fill(d);
+  await inputs.nth(3).dispatchEvent('keydown',{key:'Enter',repeat:true,bubbles:true});
+  await expect(filas).toHaveCount(0);
+  await inputs.nth(3).press('Enter');
+  await expect(filas).toHaveCount(1);
+  await expect(filas.first()).toContainText('0123');
+  await expect(inputs.nth(0)).toHaveValue('');
+  for(const [i,d] of [...'8642'].entries())await inputs.nth(i).fill(d);
+  await inputs.nth(1).press('Enter');
+  await expect(page.locator('#resultado-secretos')).toHaveText('El número era: 8642');
+  await expect(filas).toHaveCount(2);
+});
+
 test('Entrenamiento nuevo y recuperación sin red', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Verificación explícita del service worker en Chromium');
   await page.goto(url);

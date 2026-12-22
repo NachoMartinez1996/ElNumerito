@@ -63,3 +63,8 @@ No se añade desafío diario ni ranking. El entrenador sigue siendo exclusivo de
 ## v4.8.24 — sugerencias sin redundancias (22/12/2026)
 - Con dos candidatos, ambas estrategias recomiendan uno compatible; si no acierta, el otro es la solución. No se revela la segunda combinación. Cuando todos los grupos tienen igual tamaño, se expresa una cantidad garantizada (sin promedios ni máximos duplicados). Se conserva la estadística cuando realmente varía según la respuesta.
 - El mismo formateo se usa en el análisis final y el historial; singular de una combinación/posibilidad y de un bit. Algoritmos y datos sin cambios. Verificación pura de ambas estrategias con dos y 360 candidatos; caso Playwright añadido, CI pendiente.
+
+
+## v4.8.25 — enviar con Intro (22/12/2026)
+- Enter (incluido teclado numérico) desde las casillas de intento activa el mismo botón y las mismas validaciones de todos los modos. Ignora pulsaciones sostenidas, deshabilitación y estados fuera de turno; evita envíos concurrentes. Se conserva la navegación con retroceso y avance automático. Añadida pista de teclado móvil enterkeyhint y accesibilidad aria-keyshortcuts.
+- Prueba Playwright: intento incompleto, dígito repetido, tecla sostenida, envío correcto y victoria desde otra casilla. CI pendiente.

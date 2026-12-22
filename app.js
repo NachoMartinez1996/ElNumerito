@@ -2117,7 +2117,9 @@ async function registrarIntento(rol, digitos) {
   return true;
 }
 
+let enviandoIntento = false;
 document.getElementById('btn-enviar-intento').addEventListener('click', async () => {
+  if (enviandoIntento) return;
   const entrenamiento = esModoEntrenamiento();
   if (!entrenamiento && (!datosSala || (datosSala.estado !== 'jugando' && datosSala.estado !== 'ultima_chance') || datosSala.turno !== miRol)) {
     return mostrarError('error-intento', 'No es tu turno.');
@@ -2130,8 +2132,16 @@ document.getElementById('btn-enviar-intento').addEventListener('click', async ()
   const error = validarDigitosUnicos(digitos);
   if (error) return mostrarError('error-intento', error);
 
-  const enviado = await registrarIntento(miRol, digitos);
-  if (enviado) limpiarInputs('intento-inputs');
+  // El teclado y el botón comparten el envío; evitar duplicados mientras se registra.
+  enviandoIntento = true;
+  try {
+    const enviado = await registrarIntento(miRol, digitos);
+    if (enviado) limpiarInputs('intento-inputs');
+  } catch (error) {
+    mostrarError('error-intento', errorOnline(error, 'No se pudo enviar el intento. Intentá nuevamente.'));
+  } finally {
+    enviandoIntento = false;
+  }
 });
 
 function programarJugadaMaquina() {
@@ -2642,6 +2652,13 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('#intento-inputs .digito-input')) {
+    if (e.isComposing) return;
+    e.preventDefault();
+    const boton = document.getElementById('btn-enviar-intento');
+    if (!e.repeat && !boton.disabled && !document.getElementById('input-intento-container').classList.contains('deshabilitado')) boton.click();
+    return;
+  }
   if (e.target.classList.contains('digito-input') && e.key === 'Backspace' && !e.target.value) {
     if (e.target.previousElementSibling?.classList.contains('digito-input')) {
       e.target.previousElementSibling.focus();
