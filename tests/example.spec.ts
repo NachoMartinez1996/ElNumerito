@@ -372,6 +372,43 @@ test('Entrenador explica sustitución, dígito restante y posiciones en la parti
   await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
 });
 
+test('Entrenador explica saturación con solapamiento y reducción al absurdo', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal',JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[
+        {numero:'0123',buenos:0,regulares:2},
+        {numero:'4567',buenos:0,regulares:2},
+        {numero:'4235',buenos:0,regulares:3},
+        {numero:'1046',buenos:2,regulares:0}
+      ]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'2346',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await page.locator('#entrenador-logico > summary').click();
+  await page.locator('#btn-pista-logica').click();
+  const pista=page.locator('#texto-pista-logica');
+  await expect(pista).toContainText('Pasaste de 28 a 2 posibilidades');
+  await expect(pista).toContainText('sumaste 5 aciertos (3 + 2)');
+  await expect(pista).toContainText('el único dígito compartido es el 4');
+  await expect(pista).toContainText('7 queda descartado');
+  await expect(pista).toContainText('Como el 4 está confirmado');
+  await expect(pista).toContainText('3ª = 4');
+  await expect(pista).toContainText('Supongamos que el 1 está presente');
+  await expect(pista).toContainText('el 1 queda descartado');
+  await expect(pista).toContainText('Supongamos que el 2 no está presente');
+  await expect(pista).toContainText('el 2 tiene que estar presente');
+  await expect(pista).not.toContainText('Por eliminación:');
+  await expect(pista).not.toContainText('2346');
+  await expect(pista).not.toContainText('5042');
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
+});
+
 test('Entrenador diferencia relaciones nuevas de deducciones acumuladas', async ({page}) => {
   await page.goto(url);
   await page.evaluate(() => {

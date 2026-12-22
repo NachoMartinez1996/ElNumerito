@@ -68,3 +68,8 @@ No se añade desafío diario ni ranking. El entrenador sigue siendo exclusivo de
 ## v4.8.25 — enviar con Intro (22/12/2026)
 - Enter (incluido teclado numérico) desde las casillas de intento activa el mismo botón y las mismas validaciones de todos los modos. Ignora pulsaciones sostenidas, deshabilitación y estados fuera de turno; evita envíos concurrentes. Se conserva la navegación con retroceso y avance automático. Añadida pista de teclado móvil enterkeyhint y accesibilidad aria-keyshortcuts.
 - Prueba Playwright: intento incompleto, dígito repetido, tecla sostenida, envío correcto y victoria desde otra casilla. CI pendiente.
+
+
+## v4.8.26 — deducción por saturación y contradicción (22/12/2026)
+- Saturación con solapamiento: si la suma de aciertos es 4 + cantidad de dígitos comunes, todos los comunes están presentes y los exteriores descartados. Con cero regulares, si un dígito ya está confirmado, también lo está su posición. La prueba por contradicción propaga presencias y ausencias con B+R y comprueba restricciones de posiciones (0 B, 0 R, posiciones confirmadas y casillas únicas), sin enumerar secretos en la explicación. Si no obtiene una prueba breve, conserva la eliminación como alternativa. El repaso acumulado sigue siendo opcional.
+- Caso 0123/4567/4235/1046: 28 a 2 candidatos; explica 4, 7, 3ª=4, 1 y 2. Verificación pura de 20.160 pares de pistas, 696 saturaciones y 1.200 hipótesis verdaderas sin contradicciones falsas; regresiones de casos anteriores verificadas. Prueba Playwright añadida, CI pendiente.

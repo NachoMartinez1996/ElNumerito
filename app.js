@@ -707,6 +707,102 @@ function explicarGruposDisjuntos(intentos, sinExplicar, porConfirmar) {
   }
   return explicaciones;
 }
+// Reducción al absurdo con reglas humanas: propagar presencias a partir
+// de B+R, y comprobar si los dígitos obligatorios caben en sus posiciones.
+function probarContradiccionEntrenador(intentos, presentes, ausentes, posiciones, digito, supuestoPresente) {
+  const ds=[...'0123456789'], hechos=new Map(), prueba=[];
+  const supuesto={texto:`Supongamos que el ${digito} ${supuestoPresente?'está presente':'no está presente'}.`,deps:[]};
+  const recordar=(d,valor,razon=null)=>{hechos.set(d,{valor,razon});};
+  presentes.forEach(d=>recordar(d,true));
+  ausentes.forEach(d=>recordar(d,false));
+  if(hechos.has(digito))return null;
+  recordar(digito,supuestoPresente,supuesto);
+  const grupos=intentos.map((t,i)=>({nombre:`El intento ${i+1} (${t.numero})`,total:t.buenos+t.regulares,ds:[...t.numero]}));
+  grupos.push({nombre:'El número secreto',total:4,ds});
+  const enumerar=lista=>lista.length?lista.join(', '):'ninguno';
+  const concluir=(texto,deps)=>{
+    const vistos=new Set();
+    const visitar=n=>{
+      if(!n||vistos.has(n))return;
+      vistos.add(n);
+      n.deps.forEach(visitar);
+      if(n!==supuesto&&!prueba.includes(n.texto))prueba.push(n.texto);
+    };
+    deps.forEach(visitar);
+    if(!vistos.has(supuesto))return null;
+    const pasos=[...prueba,texto];
+    if(pasos.length>6||pasos.join(' ').length>850)return null;
+    return `Por contradicción: ${supuesto.texto} ${pasos.join(' ')} Por lo tanto, el ${digito} ${supuestoPresente?'queda descartado':'tiene que estar presente'}.`;
+  };
+  let cambio=true;
+  while(cambio){
+    cambio=false;
+    for(const g of grupos){
+      const si=g.ds.filter(d=>hechos.get(d)?.valor===true);
+      const no=g.ds.filter(d=>hechos.get(d)?.valor===false);
+      const duda=g.ds.filter(d=>!hechos.has(d));
+      if(si.length>g.total)return concluir(`${g.nombre} exige ${g.total} aciertos, pero estarían presentes ${si.length} (${enumerar(si)}). Es imposible.`,si.map(d=>hechos.get(d).razon));
+      if(si.length+duda.length<g.total)return concluir(`${g.nombre} exige ${g.total} aciertos, pero solo quedarían ${si.length+duda.length} posibles. Es imposible.`,no.map(d=>hechos.get(d).razon));
+      if(!duda.length)continue;
+      const confirmar=si.length+duda.length===g.total;
+      if(!confirmar&&si.length!==g.total)continue;
+      const fijos=confirmar?no:si;
+      const razon={
+        texto:`${g.nombre} tiene ${g.total} aciertos (B + R); ${confirmar?'descartados '+enumerar(no)+', '+(duda.length===1?'tiene que estar presente el ':'tienen que estar presentes ')+enumerar(duda):'ya están presentes '+enumerar(si)+', así que quedan fuera '+enumerar(duda)}.`,
+        deps:fijos.map(d=>hechos.get(d).razon).filter(Boolean)
+      };
+      duda.forEach(d=>recordar(d,confirmar,razon));
+      cambio=true;
+    }
+  }
+  // Las posiciones solo se restringen por pruebas 0 B, 0 R o posiciones
+  // previamente demostradas. No hace falta suponer ningún número completo.
+  const confirmados=ds.filter(d=>hechos.get(d)?.valor===true);
+  const dominios=new Map();
+  const bloqueos=new Map();
+  for(const d of confirmados){
+    const motivos=[null,null,null,null];
+    const bloquear=(k,motivo)=>{if(!motivos[k])motivos[k]=motivo;};
+    const fija=posiciones.find(p=>p.digito===d);
+    if(fija)for(let k=0;k<4;k++)if(k!==fija.posicion-1)bloquear(k,{texto:`el ${d} está confirmado en la ${fija.posicion}ª`,deps:[]});
+    intentos.forEach((t,i)=>{
+      const k=t.numero.indexOf(d);
+      if(k===-1)return;
+      if(t.buenos===0)bloquear(k,{texto:`el intento ${i+1} dio 0 B`,deps:[]});
+      if(t.regulares===0)for(let h=0;h<4;h++)if(h!==k)bloquear(h,{texto:`el intento ${i+1} dio 0 R, así que el ${d} solo puede ocupar la ${k+1}ª`,deps:[hechos.get(d).razon]});
+    });
+    dominios.set(d,[0,1,2,3].filter(k=>!motivos[k]));
+    bloqueos.set(d,motivos);
+  }
+  // Si un dígito obligatorio solo cabe en una posición, se la reserva.
+  // Una casilla compartida por dos obligatorios, o un dominio vacío, contradice la hipótesis.
+  cambio=true;
+  const depsDominio=d=>[hechos.get(d).razon,...bloqueos.get(d).filter(Boolean).flatMap(m=>m.deps)];
+  const detalleDominio=d=>bloqueos.get(d).map((m,k)=>m?`${k+1}ª: ${m.texto}`:null).filter(Boolean).join('; ');
+  const explicarFija=(d,k)=>{
+    if(posiciones.some(p=>p.digito===d&&p.posicion===k+1))return 'posición confirmada';
+    const i=intentos.findIndex(t=>t.regulares===0&&t.numero[k]===d);
+    if(i!==-1)return `0 R en el intento ${i+1}`;
+    return `solo cabe allí: ${detalleDominio(d)}`;
+  };
+  while(cambio){
+    cambio=false;
+    for(const d of confirmados){
+      const dom=dominios.get(d);
+      if(!dom.length)return concluir(`El ${d} tendría que estar presente, pero no dispone de posición (${detalleDominio(d)}). Es imposible.`,depsDominio(d));
+      if(dom.length!==1)continue;
+      const k=dom[0];
+      for(const otro of confirmados){
+        if(otro===d||!dominios.get(otro).includes(k))continue;
+        if(dominios.get(otro).length===1)return concluir(`El ${d} y el ${otro} tendrían que ocupar la misma ${k+1}ª posición. El ${d}: ${explicarFija(d,k)}. El ${otro}: ${explicarFija(otro,k)}. Es imposible.`,[...depsDominio(d),...depsDominio(otro)]);
+        dominios.set(otro,dominios.get(otro).filter(h=>h!==k));
+        bloqueos.get(otro)[k]={texto:`la ocupa el ${d} (${explicarFija(d,k)})`,deps:depsDominio(d)};
+        cambio=true;
+      }
+    }
+  }
+  return null;
+}
 function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones, anterior = null) {
   const explicaciones = [];
   const sinExplicar = new Set(descartados), porConfirmar = new Set(presentes);
@@ -754,6 +850,37 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
     explicaciones.push(`Entre el intento ${i+1} (${a.numero}) y el intento ${j+1} (${b.numero}) reemplazaste el ${sale[0]} por el ${entra[0]}. Los otros tres dígitos son los mismos, aunque puedan cambiar de posición. Pasaste de ${totalA} a ${totalB} aciertos (B + R). Por eso el ${presente} está presente y el ${ausente} queda descartado.`);
     porConfirmar.delete(presente);
     sinExplicar.delete(ausente);
+  }
+  // Saturación con solapamiento: sumar 4 + |intersección| es alcanzar
+  // el máximo posible. Todos los comunes están presentes y nada queda fuera.
+  for(let j=1;j<intentos.length;j++)for(let i=0;i<j;i++){
+    const a=intentos[i], b=intentos[j];
+    const comunes=[...a.numero].filter(d=>b.numero.includes(d));
+    const totalA=a.buenos+a.regulares,totalB=b.buenos+b.regulares;
+    if(!comunes.length||totalA+totalB!==4+comunes.length)continue;
+    const fuera=[...'0123456789'].filter(d=>!a.numero.includes(d)&&!b.numero.includes(d));
+    const nuevosComunes=comunes.filter(d=>porConfirmar.has(d)), nuevosFuera=fuera.filter(d=>sinExplicar.has(d));
+    comunes.forEach(d=>presentesConocidos.add(d));
+    fuera.forEach(d=>ausentesConocidos.add(d));
+    if(!nuevosComunes.length&&!nuevosFuera.length)continue;
+    explicaciones.push(`En el intento ${i+1} (${a.numero}) y el intento ${j+1} (${b.numero}) sumaste ${totalA+totalB} aciertos (${totalA} + ${totalB}). El secreto tiene solo cuatro dígitos, y ${comunes.length===1?'el único dígito compartido es el '+comunes[0]:'los dígitos compartidos son '+comunes.join(', ')}. Para alcanzar esa suma, ${comunes.length===1?'ese dígito se contó dos veces y está confirmado':'todos los compartidos se contaron dos veces y están confirmados'}. Los cuatro dígitos están en la unión de los intentos.${nuevosFuera.length?' Por eso '+(nuevosFuera.length===1?'el ':'')+nuevosFuera.join(' y ')+(nuevosFuera.length===1?' queda descartado.':' quedan descartados.'):''}`);
+    comunes.forEach(d=>porConfirmar.delete(d));
+    fuera.forEach(d=>sinExplicar.delete(d));
+  }
+  // Si no hay regulares, cualquier dígito confirmado de ese intento está bien colocado.
+  const posicionesConocidas=[...(anterior?.posiciones||[])];
+  for(const [i,t] of intentos.entries()){
+    if(t.regulares!==0)continue;
+    for(const d of t.numero){
+      if(!presentesConocidos.has(d))continue;
+      const pos=t.numero.indexOf(d)+1;
+      const k=posicionesPendientes.findIndex(p=>p.posicion===pos&&p.digito===d);
+      if(k!==-1){
+        explicaciones.push(`El intento ${i+1} (${t.numero}) dio 0 R. Como el ${d} está confirmado, tiene que ocupar la posición en la que lo probaste: ${pos}ª = ${d}.`);
+        posicionesPendientes.splice(k,1);
+      }
+      if(!posicionesConocidas.some(p=>p.digito===d&&p.posicion===pos))posicionesConocidas.push({digito:d,posicion:pos});
+    }
   }
   // Dos grupos disjuntos con tres aciertos: el cuarto está entre los dos exteriores.
   for(let j=1;j<intentos.length;j++)for(let i=0;i<j;i++){
@@ -804,6 +931,17 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
         repetidos.forEach(d => sinExplicar.delete(d));
       }
       coberturaExplicada = true;
+    }
+  }
+  // Buscar primero pruebas humanas de las presencias/ausencias aún pendientes.
+  // Solo se incorporan como premisas hechos explicados o conocidos antes del turno.
+  for(const [pendientes,conocidos,supuesto] of [[sinExplicar,ausentesConocidos,true],[porConfirmar,presentesConocidos,false]]){
+    for(const d of [...pendientes]){
+      const prueba=probarContradiccionEntrenador(intentos,presentesConocidos,ausentesConocidos,posicionesConocidas,d,supuesto);
+      if(!prueba)continue;
+      explicaciones.push(prueba);
+      pendientes.delete(d);
+      conocidos.add(d);
     }
   }
   // Para deducciones sin una regla sencilla, mostrar el intento que eliminó
