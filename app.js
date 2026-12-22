@@ -707,13 +707,17 @@ function explicarGruposDisjuntos(intentos, sinExplicar, porConfirmar) {
   }
   return explicaciones;
 }
-function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones) {
+function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posiciones, anterior = null) {
   const explicaciones = [];
   const sinExplicar = new Set(descartados), porConfirmar = new Set(presentes);
+  const posicionesPendientes = [...posiciones];
+  const ausentesConocidos = new Set(anterior?.descartados || []);
+  const presentesConocidos = new Set(anterior?.presentes || []);
   for (const [i, intento] of intentos.entries()) {
     const aciertos = intento.buenos + intento.regulares;
     const digitos = [...new Set(intento.numero)];
     if (aciertos === 0) {
+      digitos.forEach(d => ausentesConocidos.add(d));
       const nuevos = digitos.filter(d => sinExplicar.has(d));
       if (nuevos.length) {
         explicaciones.push(`En el intento ${i+1} (${intento.numero}) no hubo buenos ni regulares. Por eso ${nuevos.join(', ')} no pueden estar en el número.`);
@@ -721,6 +725,8 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
       }
     }
     if (aciertos === 4) {
+      digitos.forEach(d => presentesConocidos.add(d));
+      [...'0123456789'].filter(d => !digitos.includes(d)).forEach(d => ausentesConocidos.add(d));
       const nuevos = digitos.filter(d => porConfirmar.has(d));
       if (nuevos.length) {
         explicaciones.push(`En el intento ${i+1} (${intento.numero}) acertaste los cuatro dígitos, aunque no necesariamente sus posiciones. Por eso están ${nuevos.join(', ')}.`);
@@ -732,6 +738,55 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
         otros.forEach(d => sinExplicar.delete(d));
       }
     }
+  }
+  // Un único dígito sustituido: B+R mide presencia, independientemente del orden.
+  for (let j=1; j<intentos.length; j++) for (let i=0; i<j; i++) {
+    const a=intentos[i], b=intentos[j];
+    const sale=[...a.numero].filter(d=>!b.numero.includes(d));
+    const entra=[...b.numero].filter(d=>!a.numero.includes(d));
+    const totalA=a.buenos+a.regulares, totalB=b.buenos+b.regulares;
+    const delta=totalB-totalA;
+    if(sale.length!==1||entra.length!==1||Math.abs(delta)!==1)continue;
+    const presente=delta>0?entra[0]:sale[0], ausente=delta>0?sale[0]:entra[0];
+    presentesConocidos.add(presente);
+    ausentesConocidos.add(ausente);
+    if(!porConfirmar.has(presente)&&!sinExplicar.has(ausente))continue;
+    explicaciones.push(`Entre el intento ${i+1} (${a.numero}) y el intento ${j+1} (${b.numero}) reemplazaste el ${sale[0]} por el ${entra[0]}. Los otros tres dígitos son los mismos, aunque puedan cambiar de posición. Pasaste de ${totalA} a ${totalB} aciertos (B + R). Por eso el ${presente} está presente y el ${ausente} queda descartado.`);
+    porConfirmar.delete(presente);
+    sinExplicar.delete(ausente);
+  }
+  // Dos grupos disjuntos con tres aciertos: el cuarto está entre los dos exteriores.
+  for(let j=1;j<intentos.length;j++)for(let i=0;i<j;i++){
+    const a=intentos[i], b=intentos[j];
+    if(a.buenos+a.regulares+b.buenos+b.regulares!==3||[...a.numero].some(d=>b.numero.includes(d)))continue;
+    const fuera=[...'0123456789'].filter(d=>!a.numero.includes(d)&&!b.numero.includes(d));
+    for(const [conocido,otro] of [fuera,[fuera[1],fuera[0]]]){
+      const confirmar=ausentesConocidos.has(conocido)&&porConfirmar.has(otro);
+      const descartar=presentesConocidos.has(conocido)&&sinExplicar.has(otro);
+      if(!confirmar&&!descartar)continue;
+      explicaciones.push(`En el intento ${i+1} (${a.numero}) y el intento ${j+1} (${b.numero}) encontraste tres dígitos distintos. El cuarto tiene que ser el ${fuera[0]} o el ${fuera[1]}. Como el ${conocido} ya está ${confirmar?'descartado':'confirmado'}, el ${otro} ${confirmar?'tiene que estar presente':'queda descartado'}.`);
+      if(confirmar){porConfirmar.delete(otro);presentesConocidos.add(otro);}
+      else{sinExplicar.delete(otro);ausentesConocidos.add(otro);}
+    }
+  }
+  // Las posiciones iguales aportan los mismos buenos. Si la diferencia de B
+  // alcanza el número de posiciones modificadas, todas ellas son buenas en
+  // el intento con más B y ninguna en el otro.
+  for(let j=1;j<intentos.length;j++)for(let i=0;i<j;i++){
+    const a=intentos[i], b=intentos[j];
+    const cambiadas=[0,1,2,3].filter(k=>a.numero[k]!==b.numero[k]);
+    if(!cambiadas.length||Math.abs(a.buenos-b.buenos)!==cambiadas.length)continue;
+    const mejor=a.buenos>b.buenos?a:b;
+    const nuevas=cambiadas.filter(k=>posicionesPendientes.some(p=>p.posicion===k+1&&p.digito===mejor.numero[k])||porConfirmar.has(mejor.numero[k]));
+    if(!nuevas.length)continue;
+    const iguales=[0,1,2,3].filter(k=>a.numero[k]===b.numero[k]);
+    const contexto=iguales.length?`Los dígitos ${iguales.map(k=>a.numero[k]).join(' y ')} mantuvieron sus posiciones y aportan los mismos buenos en ambos intentos. `:'';
+    explicaciones.push(`Al comparar el intento ${i+1} (${a.numero}) con el intento ${j+1} (${b.numero}), pasaste de ${a.buenos} a ${b.buenos} buenos. ${contexto}La diferencia de buenos coincide con las ${cambiadas.length} posiciones que cambiaste. Por eso todas esas posiciones eran correctas en el intento con más buenos: ${cambiadas.map(k=>`${k+1}ª = ${mejor.numero[k]}`).join('; ')}.`);
+    cambiadas.forEach(k=>{
+      porConfirmar.delete(mejor.numero[k]);
+      const p=posicionesPendientes.findIndex(p=>p.posicion===k+1&&p.digito===mejor.numero[k]);
+      if(p!==-1)posicionesPendientes.splice(p,1);
+    });
   }
   explicaciones.push(...explicarGruposDisjuntos(intentos, sinExplicar, porConfirmar));
   const vistos = new Set(), frecuencia = new Map();
@@ -756,7 +811,7 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
   const pendientes = [
     ...[...sinExplicar].map(d => ({texto:`Descartar el ${d}`, alternativa:n=>n.includes(d)})),
     ...[...porConfirmar].map(d => ({texto:`Confirmar el ${d}`, alternativa:n=>!n.includes(d)})),
-    ...posiciones.map(p=>({texto:`Confirmar el ${p.digito} en la posición ${p.posicion}`, alternativa:n=>n[p.posicion-1]!==p.digito}))
+    ...posicionesPendientes.map(p=>({texto:`Confirmar el ${p.digito} en la posición ${p.posicion}`, alternativa:n=>n[p.posicion-1]!==p.digito}))
   ];
   let anteriores = pendientes.length ? obtenerNumerosPosibles() : [];
   for (const [i,intento] of intentos.entries()) {
@@ -767,16 +822,8 @@ function explicarDeduccionesEntrenamiento(intentos, descartados, presentes, posi
     });
     const resueltos = pendientes.filter(p=>!siguientes.some(p.alternativa));
     if (resueltos.length) {
-      const grupos = new Map();
-      for (const p of resueltos) {
-        const cantidad = anteriores.filter(p.alternativa).length;
-        if (!grupos.has(cantidad)) grupos.set(cantidad,[]);
-        grupos.get(cantidad).push(p.texto);
-        pendientes.splice(pendientes.indexOf(p),1);
-      }
-      for (const [cantidad, textos] of grupos) {
-        explicaciones.push(`${textos.join('; ')}: antes del intento ${i+1} (${intento.numero}) ${cantidad===1?'quedaba 1 alternativa que lo contradecía':`quedaban ${cantidad} alternativas que contradecían cada deducción`}. Ninguna daba ${intento.buenos} B y ${intento.regulares} R. Por eso ya es seguro.`);
-      }
+      explicaciones.push(`Por eliminación: el intento ${i+1} (${intento.numero}) dio ${intento.buenos} B y ${intento.regulares} R. Al combinar esa pista con las anteriores, ya no queda ninguna opción que contradiga estas deducciones: ${resueltos.map(p=>p.texto).join('; ')}.`);
+      for(const p of resueltos) pendientes.splice(pendientes.indexOf(p),1);
     }
     anteriores = siguientes;
   }
@@ -953,8 +1000,8 @@ function mostrarPistaEntrenamiento(tipo) {
   const nuevosPresentes=presentes.filter(d=>!anterior.presentes.includes(d));
   const nuevosDescartados=descartados.filter(d=>!anterior.descartados.includes(d));
   const nuevasPosiciones=posiciones.filter(p=>!anterior.posiciones.some(q=>q.posicion===p.posicion&&q.digito===p.digito));
-  const razones=explicarDeduccionesEntrenamiento(intentos,nuevosDescartados,nuevosPresentes,nuevasPosiciones);
-  salida.textContent=[...avance,...razones].join('\n\n');
+  const razones=explicarDeduccionesEntrenamiento(intentos,nuevosDescartados,nuevosPresentes,nuevasPosiciones,anterior);
+  salida.textContent=[avance[0],...razones,...avance.slice(1)].join('\n\n');
   // El repaso acumulado queda plegado y se calcula solo al abrirlo.
   document.getElementById('deducciones-acumuladas').hidden=false;
 }

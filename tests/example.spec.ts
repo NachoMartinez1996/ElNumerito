@@ -249,16 +249,53 @@ for (const caso of [
     await page.locator('#btn-pista-logica').click();
     const pista=page.locator('#texto-pista-logica');
     await expect(pista).toContainText(caso.nombre==='intentos no consecutivos'?'Nuevos confirmados: 9.':'Nuevos confirmados: 8, 9.');
-    await expect(pista).toContainText('intento 1 (0123)');
+    await expect(pista).toContainText(caso.nombre==='intentos no consecutivos'?'intento 2 (0128)':'intento 1 (0123)');
     await expect(pista).toContainText(caso.ultimo);
-    await expect(pista).toContainText(caso.suma);
-    await expect(pista).toContainText('los únicos dígitos que no probaste en esos intentos son 8 y 9');
-    await expect(pista).toContainText('ambos tienen que estar');
+    if(caso.nombre==='intentos no consecutivos'){
+      await expect(pista).toContainText('el 3 ya está descartado, el 9 tiene que estar presente');
+    }else{
+      await expect(pista).toContainText(caso.suma);
+      await expect(pista).toContainText('los únicos dígitos que no probaste en esos intentos son 8 y 9');
+      await expect(pista).toContainText('ambos tienen que estar');
+    }
     await expect(pista).not.toContainText('Confirmar el 8; Confirmar el 9');
     await expect(pista).not.toContainText(caso.secreto);
     await expect(page.locator('#resultado-secretos')).toHaveText('');
   });
 }
+
+test('Entrenador explica sustitución, dígito restante y posiciones en la partida 0123/4567/0182', async ({page}) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.setItem('salaId','ENTRENAMIENTO');
+    localStorage.setItem('rol','jugador_1');
+    localStorage.setItem('nombre','Prueba');
+    localStorage.setItem('partidaEntrenamientoLocal',JSON.stringify({
+      estado:'jugando',modo:'entrenamiento',local:true,salaId:'ENTRENAMIENTO',turno:'jugador_1',ronda:1,
+      jugador_1:{id:'test',nombre:'Prueba',intentos:[
+        {numero:'0123',buenos:2,regulares:1},
+        {numero:'4567',buenos:0,regulares:0},
+        {numero:'0182',buenos:0,regulares:2}
+      ]},
+      jugador_2:{id:'sistema',nombre:'Sistema',secreto:'9023',intentos:[],listo:true}
+    }));
+  });
+  await page.reload();
+  await page.locator('#entrenador-logico > summary').click();
+  await page.locator('#btn-pista-logica').click();
+  const pista=page.locator('#texto-pista-logica');
+  await expect(pista).toContainText('Pasaste de 24 a 2 posibilidades');
+  await expect(pista).toContainText('reemplazaste el 3 por el 8');
+  await expect(pista).toContainText('Pasaste de 3 a 2 aciertos');
+  await expect(pista).toContainText('el 3 está presente y el 8 queda descartado');
+  await expect(pista).toContainText('Como el 8 ya está descartado, el 9 tiene que estar presente');
+  await expect(pista).toContainText('Los dígitos 0 y 1 mantuvieron sus posiciones');
+  await expect(pista).toContainText('3ª = 2; 4ª = 3');
+  await expect(pista).not.toContainText('Por eliminación:');
+  await expect(pista).not.toContainText('9023');
+  await expect(pista).not.toContainText('1923');
+  await expect(page.locator('#texto-deducciones-acumuladas')).toBeHidden();
+});
 
 test('Entrenador diferencia relaciones nuevas de deducciones acumuladas', async ({page}) => {
   await page.goto(url);
