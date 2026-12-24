@@ -73,3 +73,7 @@ No se añade desafío diario ni ranking. El entrenador sigue siendo exclusivo de
 ## v4.8.26 — deducción por saturación y contradicción (22/12/2026)
 - Saturación con solapamiento: si la suma de aciertos es 4 + cantidad de dígitos comunes, todos los comunes están presentes y los exteriores descartados. Con cero regulares, si un dígito ya está confirmado, también lo está su posición. La prueba por contradicción propaga presencias y ausencias con B+R y comprueba restricciones de posiciones (0 B, 0 R, posiciones confirmadas y casillas únicas), sin enumerar secretos en la explicación. Si no obtiene una prueba breve, conserva la eliminación como alternativa. El repaso acumulado sigue siendo opcional.
 - Caso 0123/4567/4235/1046: 28 a 2 candidatos; explica 4, 7, 3ª=4, 1 y 2. Verificación pura de 20.160 pares de pistas, 696 saturaciones y 1.200 hipótesis verdaderas sin contradicciones falsas; regresiones de casos anteriores verificadas. Prueba Playwright añadida, CI pendiente.
+
+## 24/12/2026 · 4.8.27
+- Migración al pie fijo de PWA-Standards 1.6: versión, compartir y búsqueda manual; preferencias, instalación, contacto y diagnóstico sin conexión en un diálogo independiente. Se reutilizan los controles anteriores y se reserva la altura real del pie.
+- Pruebas: revisión de estructura y versión; verificar CI y comprobación visual en navegador antes de certificar. No modificado el almacenamiento ni el motor.
